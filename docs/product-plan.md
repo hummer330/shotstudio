@@ -1,0 +1,74 @@
+# ShotStudio Product Plan
+
+## Product Direction
+
+ShotStudio is for creators, marketers, founders, agencies, and anyone who wants to create short-form videos or promote something.
+
+It should accept either:
+
+- a rough shot idea, or
+- a purpose such as sell, explain, announce, educate, entertain, or grow audience.
+
+The system then orchestrates the video from creative brief to reviewed export and, later, publishing.
+
+## First Workflow
+
+```txt
+brief -> concept -> story -> script -> shot plan -> video generation -> captions -> review -> export
+```
+
+Publishing is intentionally gated behind review.
+
+## V1 Constraints
+
+- Browser-based app.
+- Local-first development.
+- SaaS-ready backend.
+- Postgres locally through Docker.
+- One generated video first.
+- Captions only for v1, no voiceover.
+- Platform targets: TikTok, RedNote, Facebook first.
+- Billing should eventually cover AI video API cost.
+
+## Architecture
+
+```txt
+apps/web       Vite + React frontend
+apps/api       FastAPI backend
+apps/worker    future background worker
+packages/*     future shared contracts or generated clients
+postgres       Docker Compose locally, managed Postgres later
+```
+
+## Recommended Provider Path
+
+Start with a provider abstraction and integrate one video provider first.
+
+Initial recommendation:
+
+1. Runway API for first video generation provider.
+2. Google Veo/Gemini or Vertex AI as a later second provider.
+3. TikTok Content Posting API after review/export is stable.
+4. Facebook/Instagram publishing after Meta permissions and app review are clear.
+5. RedNote manual export first unless official posting access is available.
+
+## Required Review Gates
+
+- Concept review.
+- Script review.
+- Shot plan review.
+- Generated video review.
+- Publish review.
+
+## Cost Controls
+
+ShotStudio should include a cost ledger before public SaaS launch:
+
+- provider request records
+- estimated provider cost
+- actual provider cost when available
+- user credit balance
+- failed generation states
+- retry/regeneration tracking
+- admin markup configuration
+

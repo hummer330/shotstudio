@@ -1,0 +1,12 @@
+[project]
+name = "shotstudio-api"
+version = "0.1.0"
+description = "FastAPI backend for ShotStudio."
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+

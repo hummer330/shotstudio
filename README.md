@@ -1,0 +1,79 @@
+# ShotStudio
+
+ShotStudio is a browser-based, local-first AI video production studio.
+
+The product goal is to turn a purpose or rough shot idea into a complete short-form video workflow:
+
+```txt
+purpose / idea -> concept -> story -> script -> shot plan -> generated video -> review -> export / publish
+```
+
+The initial stack is:
+
+- `apps/web`: Vite + React frontend
+- `apps/api`: FastAPI backend
+- `Postgres`: local database through Docker Compose
+
+## Getting Started
+
+Copy the environment files:
+
+```bash
+cp .env.example .env
+cp apps/web/.env.example apps/web/.env
+cp apps/api/.env.example apps/api/.env
+```
+
+Start Postgres:
+
+```bash
+docker compose up -d postgres
+```
+
+Install frontend dependencies:
+
+```bash
+npm install
+```
+
+Install backend dependencies:
+
+```bash
+cd apps/api
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Run the API:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+uvicorn shotstudio_api.main:app --reload --port 8000
+```
+
+Run the web app:
+
+```bash
+npm run dev:web
+```
+
+Open:
+
+- Web: http://localhost:5173
+- API health: http://localhost:8000/health
+- API docs: http://localhost:8000/docs
+
+## MVP Scope
+
+The first version focuses on creating one complete short-form video with captions only:
+
+1. Capture purpose, audience, offer, platform, and tone.
+2. Generate one concept, story, script, and shot plan.
+3. Generate or prepare one video through a provider abstraction.
+4. Review before export or publishing.
+5. Export platform-ready video metadata, captions, and hashtags.
+
+Automated publishing should come after the review flow and cost ledger are stable.
+
