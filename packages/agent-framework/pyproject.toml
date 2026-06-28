@@ -1,0 +1,6 @@
+[project]
+name = "agent-framework"
+version = "0.1.0"
+description = "Reusable primitives for agent-friendly workflows, evals, feature flags, and reports."
+requires-python = ">=3.10"
+

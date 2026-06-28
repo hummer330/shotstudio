@@ -84,3 +84,41 @@ The first version focuses on creating one complete short-form video with caption
 5. Export platform-ready video metadata, captions, and hashtags.
 
 Automated publishing should come after the review flow and cost ledger are stable.
+
+## Agent-Friendly Development
+
+ShotStudio keeps the backend runnable without the UI. Other agents should use the CLI and JSON fixtures to create, inspect, and evaluate workflow state.
+
+Run a deterministic eval:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli eval-project-draft ../../evals/cases/product_launch.json
+```
+
+Create a project from a fixture:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli create-project-from-fixture ../../evals/cases/product_launch.json
+```
+
+Inspect a project:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli inspect-project <project-id>
+```
+
+Feature flags are exposed through:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli flags
+```
+
+Reusable framework primitives live in `packages/agent-framework`. ShotStudio-specific workflow logic lives in `apps/api/shotstudio_api`.

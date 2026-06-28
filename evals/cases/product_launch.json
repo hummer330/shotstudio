@@ -1,0 +1,17 @@
+{
+  "id": "product_launch",
+  "description": "Create a first ShotStudio draft for a short-form product launch video.",
+  "input": {
+    "purpose": "Promote a new AI video planning product with a caption-led short video.",
+    "audience": "Creators and small business owners who need social videos but do not have a production team.",
+    "offer": "ShotStudio",
+    "platforms": ["TikTok", "RedNote", "Facebook"],
+    "tone": "clear, energetic, trustworthy"
+  },
+  "expectations": {
+    "status": "concept_ready",
+    "minimum_review_gates": 3,
+    "platforms": ["TikTok", "RedNote", "Facebook"]
+  }
+}
+

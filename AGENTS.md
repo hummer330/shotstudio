@@ -11,3 +11,24 @@ Use this architecture unless the product direction changes:
 
 Keep provider integrations behind interfaces. Do not couple workflows directly to a single video model or publishing platform.
 
+## Quality Rules
+
+Build new agentic features behind feature flags. Each feature should include:
+
+- machine-readable intermediate state
+- deterministic assertions for hard workflow guarantees
+- eval fixtures that can run without the UI
+- JSON reports that another AI can read
+- a future LLM judge rubric for fuzzy quality checks
+
+Prefer CLI-driven workflows for agent automation:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli eval-project-draft ../../evals/cases/product_launch.json
+```
+
+Do not hide important state in the frontend. Persist artifacts and workflow state in Postgres so other agents can inspect and continue work.
+
+Reusable agent-development primitives belong in `packages/agent-framework`. ShotStudio-specific adapters belong in `apps/api/shotstudio_api`.

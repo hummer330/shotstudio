@@ -72,3 +72,21 @@ ShotStudio should include a cost ledger before public SaaS launch:
 - retry/regeneration tracking
 - admin markup configuration
 
+## Agentic Development Framework
+
+ShotStudio uses an internal reusable framework for agent-friendly development loops:
+
+```txt
+feature flag -> eval fixture -> implementation -> deterministic assertions -> report -> improvement
+```
+
+The generic framework should stay domain-free and live in `packages/agent-framework`.
+
+ShotStudio supplies domain adapters:
+
+- project draft evals
+- video workflow evals
+- provider cost evals
+- publishing safety evals
+
+The first implemented eval is `project_draft_persistence`, which verifies that the backend can create and read a project draft without the UI.

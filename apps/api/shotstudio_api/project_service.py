@@ -13,13 +13,19 @@ REVIEW_GATES = [
 
 def build_initial_concept(payload: CreateProjectDraftRequest) -> str:
     platform_list = ", ".join(payload.platforms)
+    audience = as_sentence_fragment(payload.audience)
+    purpose = as_sentence_fragment(payload.purpose)
 
     return (
         f"Create a short caption-led video for {platform_list}. "
-        f"Open with a fast hook for {payload.audience}. "
-        f"Frame the purpose as: {payload.purpose}. "
+        f"Open with a fast hook for {audience}. "
+        f"Frame the purpose as: {purpose}. "
         f"Keep the tone {payload.tone}, then end with one direct CTA."
     )
+
+
+def as_sentence_fragment(value: str) -> str:
+    return value.strip().rstrip(".!?")
 
 
 def create_project_draft(db: Session, payload: CreateProjectDraftRequest) -> ProjectDraftResponse:
@@ -80,4 +86,3 @@ def project_to_draft_response(project: Project) -> ProjectDraftResponse:
         concept=selected_concept.body if selected_concept else "",
         review_gates=[gate.name for gate in review_gates],
     )
-
