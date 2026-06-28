@@ -1,10 +1,11 @@
-from uuid import uuid4
-
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
 
 from shotstudio_api.config import get_settings
-from shotstudio_api.database import check_database
+from shotstudio_api.database import check_database, get_db
+from shotstudio_api.project_service import create_project_draft as create_project_draft_record
+from shotstudio_api.project_service import get_project_draft
 from shotstudio_api.schemas import (
     CreateProjectDraftRequest,
     HealthResponse,
@@ -40,26 +41,18 @@ def health() -> HealthResponse:
 
 
 @app.post("/projects/drafts", response_model=ProjectDraftResponse)
-def create_project_draft(payload: CreateProjectDraftRequest) -> ProjectDraftResponse:
-    platform_list = ", ".join(payload.platforms)
-    title = f"{payload.offer[:48].strip()} shot"
+def create_project_draft(
+    payload: CreateProjectDraftRequest,
+    db: Session = Depends(get_db),
+) -> ProjectDraftResponse:
+    return create_project_draft_record(db, payload)
 
-    concept = (
-        f"Create a short caption-led video for {platform_list}. "
-        f"Open with a fast hook for {payload.audience}. "
-        f"Frame the purpose as: {payload.purpose}. "
-        f"Keep the tone {payload.tone}, then end with one direct CTA."
-    )
 
-    return ProjectDraftResponse(
-        id=str(uuid4()),
-        title=title,
-        status="concept_ready",
-        concept=concept,
-        review_gates=[
-            "Approve concept before script generation",
-            "Approve script before video generation",
-            "Approve final video before publishing",
-        ],
-    )
+@app.get("/projects/{project_id}", response_model=ProjectDraftResponse)
+def read_project(project_id: str, db: Session = Depends(get_db)) -> ProjectDraftResponse:
+    project = get_project_draft(db, project_id)
 
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    return project

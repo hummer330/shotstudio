@@ -1,0 +1,83 @@
+from sqlalchemy.orm import Session, selectinload
+
+from shotstudio_api.models import Brief, Concept, Project, ProjectStatus, ReviewGate
+from shotstudio_api.schemas import CreateProjectDraftRequest, ProjectDraftResponse
+
+
+REVIEW_GATES = [
+    "Approve concept before script generation",
+    "Approve script before video generation",
+    "Approve final video before publishing",
+]
+
+
+def build_initial_concept(payload: CreateProjectDraftRequest) -> str:
+    platform_list = ", ".join(payload.platforms)
+
+    return (
+        f"Create a short caption-led video for {platform_list}. "
+        f"Open with a fast hook for {payload.audience}. "
+        f"Frame the purpose as: {payload.purpose}. "
+        f"Keep the tone {payload.tone}, then end with one direct CTA."
+    )
+
+
+def create_project_draft(db: Session, payload: CreateProjectDraftRequest) -> ProjectDraftResponse:
+    title = f"{payload.offer[:48].strip()} shot"
+    concept_body = build_initial_concept(payload)
+
+    project = Project(title=title, status=ProjectStatus.CONCEPT_READY)
+    project.brief = Brief(
+        purpose=payload.purpose,
+        audience=payload.audience,
+        offer=payload.offer,
+        tone=payload.tone,
+        platforms=payload.platforms,
+    )
+    project.concepts = [
+        Concept(
+            title="First recommended direction",
+            body=concept_body,
+            is_selected=True,
+        )
+    ]
+    project.review_gates = [
+        ReviewGate(sequence=index + 1, name=name) for index, name in enumerate(REVIEW_GATES)
+    ]
+
+    db.add(project)
+    db.commit()
+    db.refresh(project)
+
+    return project_to_draft_response(project)
+
+
+def get_project_draft(db: Session, project_id: str) -> ProjectDraftResponse | None:
+    project = (
+        db.query(Project)
+        .options(selectinload(Project.concepts), selectinload(Project.review_gates))
+        .filter(Project.id == project_id)
+        .one_or_none()
+    )
+
+    if project is None:
+        return None
+
+    return project_to_draft_response(project)
+
+
+def project_to_draft_response(project: Project) -> ProjectDraftResponse:
+    selected_concept = next(
+        (concept for concept in project.concepts if concept.is_selected),
+        project.concepts[0] if project.concepts else None,
+    )
+    review_gates = sorted(project.review_gates, key=lambda gate: gate.sequence)
+
+    return ProjectDraftResponse(
+        id=str(project.id),
+        title=project.title,
+        status=project.status.value,
+        concept=selected_concept.body if selected_concept else "",
+        review_gates=[gate.name for gate in review_gates],
+    )
+

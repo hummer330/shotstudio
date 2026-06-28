@@ -45,6 +45,14 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+Apply database migrations:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+alembic upgrade head
+```
+
 Run the API:
 
 ```bash
@@ -76,4 +84,3 @@ The first version focuses on creating one complete short-form video with caption
 5. Export platform-ready video metadata, captions, and hashtags.
 
 Automated publishing should come after the review flow and cost ledger are stable.
-
