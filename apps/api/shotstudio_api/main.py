@@ -6,11 +6,15 @@ from shotstudio_api.config import get_settings
 from shotstudio_api.database import check_database, get_db
 from shotstudio_api.project_service import create_project_draft as create_project_draft_record
 from shotstudio_api.project_service import get_project_draft
+from shotstudio_api.project_service import project_to_workflow_response
 from shotstudio_api.schemas import (
+    ApproveGateRequest,
     CreateProjectDraftRequest,
     HealthResponse,
     ProjectDraftResponse,
+    ProjectWorkflowResponse,
 )
+from shotstudio_api.workflow_service import WorkflowError, approve_review_gate
 
 settings = get_settings()
 
@@ -56,3 +60,17 @@ def read_project(project_id: str, db: Session = Depends(get_db)) -> ProjectDraft
         raise HTTPException(status_code=404, detail="Project not found")
 
     return project
+
+
+@app.post("/projects/{project_id}/review-gates/approve", response_model=ProjectWorkflowResponse)
+def approve_project_review_gate(
+    project_id: str,
+    payload: ApproveGateRequest,
+    db: Session = Depends(get_db),
+) -> ProjectWorkflowResponse:
+    try:
+        project = approve_review_gate(db, project_id, payload.gate, actor=payload.actor)
+    except WorkflowError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    return project_to_workflow_response(project)

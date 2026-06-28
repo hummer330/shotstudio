@@ -29,6 +29,14 @@ source .venv/bin/activate
 python -m shotstudio_api.cli eval-project-draft ../../evals/cases/product_launch.json
 ```
 
+Review-gate transition guarantees are checked with:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli eval-review-gates ../../evals/cases/review_gate_transition.json
+```
+
 Do not hide important state in the frontend. Persist artifacts and workflow state in Postgres so other agents can inspect and continue work.
 
 Reusable agent-development primitives belong in `packages/agent-framework`. ShotStudio-specific adapters belong in `apps/api/shotstudio_api`.

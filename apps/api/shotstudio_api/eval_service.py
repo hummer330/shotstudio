@@ -20,9 +20,11 @@ from agent_framework.assertions import (  # noqa: E402
 from shotstudio_api.models import Project
 from shotstudio_api.project_service import create_project_draft, get_project_draft
 from shotstudio_api.schemas import CreateProjectDraftRequest
+from shotstudio_api.workflow_service import WorkflowError, approve_review_gate
 
 
 PROJECT_DRAFT_FEATURE = "project_draft_persistence"
+REVIEW_GATE_TRANSITIONS_FEATURE = "review_gate_transitions"
 
 
 def run_project_draft_eval(db: Session, case: EvalCase):
@@ -71,3 +73,72 @@ def evaluate_project_draft(
         "project": created.model_dump(),
         "case_input": case.input,
     }
+
+
+def run_review_gate_transition_eval(db: Session, case: EvalCase):
+    runner = EvalRunner(
+        feature=REVIEW_GATE_TRANSITIONS_FEATURE,
+        evaluator=lambda eval_case: evaluate_review_gate_transitions(db, eval_case),
+    )
+    return runner.run(case)
+
+
+def evaluate_review_gate_transitions(
+    db: Session,
+    case: EvalCase,
+) -> tuple[list[AssertionResult], dict[str, Any]]:
+    payload = CreateProjectDraftRequest(**case.input)
+    created = create_project_draft(db, payload)
+
+    blocked_script_before_concept = capture_workflow_error(
+        lambda: approve_review_gate(db, created.id, "script", actor="eval")
+    )
+    approved = approve_review_gate(db, created.id, "concept", actor="eval")
+    blocked_duplicate_concept = capture_workflow_error(
+        lambda: approve_review_gate(db, created.id, "concept", actor="eval")
+    )
+
+    transitions = sorted(approved.transitions, key=lambda transition: transition.created_at)
+    review_gate_states = {gate.name: gate.status.value for gate in approved.review_gates}
+
+    assertions = [
+        assert_truthy("script_gate_blocked_before_concept_approval", blocked_script_before_concept),
+        assert_equal("status_after_concept_approval", approved.status.value, "concept_approved"),
+        assert_min_count("transition_history_count", len(transitions), 1),
+        assert_equal(
+            "latest_transition_trigger",
+            transitions[-1].trigger if transitions else None,
+            "approve_gate:concept",
+        ),
+        assert_equal(
+            "concept_gate_marked_approved",
+            review_gate_states.get("Approve concept before script generation"),
+            "approved",
+        ),
+        assert_truthy("duplicate_concept_approval_blocked", blocked_duplicate_concept),
+    ]
+
+    return assertions, {
+        "project_id": str(approved.id),
+        "status": approved.status.value,
+        "blocked_script_before_concept": blocked_script_before_concept,
+        "blocked_duplicate_concept": blocked_duplicate_concept,
+        "transitions": [
+            {
+                "from_status": transition.from_status.value,
+                "to_status": transition.to_status.value,
+                "trigger": transition.trigger,
+                "actor": transition.actor,
+            }
+            for transition in transitions
+        ],
+        "review_gates": review_gate_states,
+    }
+
+
+def capture_workflow_error(action) -> str | None:
+    try:
+        action()
+    except WorkflowError as error:
+        return str(error)
+    return None

@@ -22,3 +22,28 @@ class ProjectDraftResponse(BaseModel):
     concept: str
     review_gates: list[str]
 
+
+class ApproveGateRequest(BaseModel):
+    gate: str = Field(min_length=3)
+    actor: str = "system"
+
+
+class ReviewGateState(BaseModel):
+    name: str
+    status: str
+    sequence: int
+
+
+class ProjectTransitionState(BaseModel):
+    from_status: str
+    to_status: str
+    trigger: str
+    actor: str
+
+
+class ProjectWorkflowResponse(BaseModel):
+    id: str
+    title: str
+    status: str
+    review_gates: list[ReviewGateState]
+    transitions: list[ProjectTransitionState]

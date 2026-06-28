@@ -87,6 +87,9 @@ class Project(Base):
     generation_jobs: Mapped[list["GenerationJob"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
+    transitions: Mapped[list["ProjectTransition"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
 
 
 class Brief(Base):
@@ -167,6 +170,29 @@ class ReviewGate(Base):
     project: Mapped[Project] = relationship(back_populates="review_gates")
 
 
+class ProjectTransition(Base):
+    __tablename__ = "project_transitions"
+
+    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"), nullable=False)
+    from_status: Mapped[ProjectStatus] = mapped_column(
+        Enum(ProjectStatus, name="project_status"),
+        nullable=False,
+    )
+    to_status: Mapped[ProjectStatus] = mapped_column(
+        Enum(ProjectStatus, name="project_status"),
+        nullable=False,
+    )
+    trigger: Mapped[str] = mapped_column(String(120), nullable=False)
+    actor: Mapped[str] = mapped_column(String(120), nullable=False, default="system")
+    metadata_: Mapped[dict] = mapped_column("metadata", JSONB, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    project: Mapped[Project] = relationship(back_populates="transitions")
+
+
 class GenerationJob(Base):
     __tablename__ = "generation_jobs"
 
@@ -212,4 +238,3 @@ class ProviderCostRecord(Base):
     )
 
     generation_job: Mapped[GenerationJob] = relationship(back_populates="cost_records")
-

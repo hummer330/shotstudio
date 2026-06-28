@@ -90,3 +90,5 @@ ShotStudio supplies domain adapters:
 - publishing safety evals
 
 The first implemented eval is `project_draft_persistence`, which verifies that the backend can create and read a project draft without the UI.
+
+The second implemented eval is `review_gate_transitions`, which verifies that workflow transitions are blocked until the right gate is approved and that transition history is persisted for other agents.

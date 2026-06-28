@@ -1,0 +1,17 @@
+{
+  "id": "review_gate_transition",
+  "description": "Verify review gates block invalid workflow transitions and record approval history.",
+  "input": {
+    "purpose": "Create a launch teaser that explains why review gates matter before AI video generation.",
+    "audience": "Creators who want automation but still need control before spending video generation credits.",
+    "offer": "ShotStudio review workflow",
+    "platforms": ["TikTok", "Facebook"],
+    "tone": "clear, controlled, pragmatic"
+  },
+  "expectations": {
+    "status": "concept_ready",
+    "minimum_review_gates": 3,
+    "platforms": ["TikTok", "Facebook"]
+  }
+}
+

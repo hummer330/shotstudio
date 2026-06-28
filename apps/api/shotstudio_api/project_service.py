@@ -1,7 +1,13 @@
 from sqlalchemy.orm import Session, selectinload
 
 from shotstudio_api.models import Brief, Concept, Project, ProjectStatus, ReviewGate
-from shotstudio_api.schemas import CreateProjectDraftRequest, ProjectDraftResponse
+from shotstudio_api.schemas import (
+    CreateProjectDraftRequest,
+    ProjectDraftResponse,
+    ProjectTransitionState,
+    ProjectWorkflowResponse,
+    ReviewGateState,
+)
 
 
 REVIEW_GATES = [
@@ -72,6 +78,20 @@ def get_project_draft(db: Session, project_id: str) -> ProjectDraftResponse | No
     return project_to_draft_response(project)
 
 
+def get_project_workflow(db: Session, project_id: str) -> ProjectWorkflowResponse | None:
+    project = (
+        db.query(Project)
+        .options(selectinload(Project.review_gates), selectinload(Project.transitions))
+        .filter(Project.id == project_id)
+        .one_or_none()
+    )
+
+    if project is None:
+        return None
+
+    return project_to_workflow_response(project)
+
+
 def project_to_draft_response(project: Project) -> ProjectDraftResponse:
     selected_concept = next(
         (concept for concept in project.concepts if concept.is_selected),
@@ -85,4 +105,32 @@ def project_to_draft_response(project: Project) -> ProjectDraftResponse:
         status=project.status.value,
         concept=selected_concept.body if selected_concept else "",
         review_gates=[gate.name for gate in review_gates],
+    )
+
+
+def project_to_workflow_response(project: Project) -> ProjectWorkflowResponse:
+    review_gates = sorted(project.review_gates, key=lambda gate: gate.sequence)
+    transitions = sorted(project.transitions, key=lambda transition: transition.created_at)
+
+    return ProjectWorkflowResponse(
+        id=str(project.id),
+        title=project.title,
+        status=project.status.value,
+        review_gates=[
+            ReviewGateState(
+                name=gate.name,
+                status=gate.status.value,
+                sequence=gate.sequence,
+            )
+            for gate in review_gates
+        ],
+        transitions=[
+            ProjectTransitionState(
+                from_status=transition.from_status.value,
+                to_status=transition.to_status.value,
+                trigger=transition.trigger,
+                actor=transition.actor,
+            )
+            for transition in transitions
+        ],
     )

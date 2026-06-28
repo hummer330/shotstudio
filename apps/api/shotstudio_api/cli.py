@@ -11,9 +11,20 @@ if str(FRAMEWORK_PATH) not in sys.path:
 from agent_framework import EvalCase, FeatureFlagRegistry  # noqa: E402
 
 from shotstudio_api.database import SessionLocal  # noqa: E402
-from shotstudio_api.eval_service import PROJECT_DRAFT_FEATURE, run_project_draft_eval  # noqa: E402
-from shotstudio_api.project_service import create_project_draft, get_project_draft  # noqa: E402
+from shotstudio_api.eval_service import (  # noqa: E402
+    PROJECT_DRAFT_FEATURE,
+    REVIEW_GATE_TRANSITIONS_FEATURE,
+    run_project_draft_eval,
+    run_review_gate_transition_eval,
+)
+from shotstudio_api.project_service import (  # noqa: E402
+    create_project_draft,
+    get_project_draft,
+    get_project_workflow,
+    project_to_workflow_response,
+)
 from shotstudio_api.schemas import CreateProjectDraftRequest  # noqa: E402
+from shotstudio_api.workflow_service import WorkflowError, approve_review_gate  # noqa: E402
 
 
 def main() -> int:
@@ -26,8 +37,12 @@ def main() -> int:
         return create_project_from_fixture_command(args.fixture)
     if args.command == "inspect-project":
         return inspect_project_command(args.project_id)
+    if args.command == "approve-gate":
+        return approve_gate_command(args.project_id, args.gate, args.actor)
     if args.command == "eval-project-draft":
         return eval_project_draft_command(args.fixture, args.output_dir)
+    if args.command == "eval-review-gates":
+        return eval_review_gates_command(args.fixture, args.output_dir)
 
     parser.print_help()
     return 1
@@ -51,6 +66,14 @@ def build_parser() -> argparse.ArgumentParser:
     inspect_parser = subparsers.add_parser("inspect-project", help="Inspect a project as JSON.")
     inspect_parser.add_argument("project_id")
 
+    approve_parser = subparsers.add_parser(
+        "approve-gate",
+        help="Approve a review gate and record a project state transition.",
+    )
+    approve_parser.add_argument("project_id")
+    approve_parser.add_argument("gate")
+    approve_parser.add_argument("--actor", default="cli")
+
     eval_parser = subparsers.add_parser(
         "eval-project-draft",
         help="Run deterministic checks for the project draft workflow.",
@@ -58,18 +81,34 @@ def build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("fixture")
     eval_parser.add_argument("--output-dir", default=None)
 
+    transition_eval_parser = subparsers.add_parser(
+        "eval-review-gates",
+        help="Run deterministic checks for gated workflow transitions.",
+    )
+    transition_eval_parser.add_argument("fixture")
+    transition_eval_parser.add_argument("--output-dir", default=None)
+
     return parser
 
 
 def flags_command() -> int:
-    registry = FeatureFlagRegistry(defaults={PROJECT_DRAFT_FEATURE: True})
+    registry = FeatureFlagRegistry(
+        defaults={
+            PROJECT_DRAFT_FEATURE: True,
+            REVIEW_GATE_TRANSITIONS_FEATURE: True,
+        }
+    )
     print(
         json.dumps(
             {
                 PROJECT_DRAFT_FEATURE: registry.describe(
                     PROJECT_DRAFT_FEATURE,
                     "Persist project drafts with brief, concept, and review gates.",
-                ).__dict__
+                ).__dict__,
+                REVIEW_GATE_TRANSITIONS_FEATURE: registry.describe(
+                    REVIEW_GATE_TRANSITIONS_FEATURE,
+                    "Enforce review gates and persist project transition history.",
+                ).__dict__,
             },
             indent=2,
             sort_keys=True,
@@ -91,13 +130,26 @@ def create_project_from_fixture_command(fixture: str) -> int:
 
 def inspect_project_command(project_id: str) -> int:
     with SessionLocal() as db:
-        project = get_project_draft(db, project_id)
+        project = get_project_workflow(db, project_id)
 
     if project is None:
         print(json.dumps({"error": "Project not found", "project_id": project_id}, indent=2))
         return 1
 
     print(project.model_dump_json(indent=2))
+    return 0
+
+
+def approve_gate_command(project_id: str, gate: str, actor: str) -> int:
+    with SessionLocal() as db:
+        try:
+            project = approve_review_gate(db, project_id, gate, actor=actor)
+        except WorkflowError as error:
+            print(json.dumps({"error": str(error), "project_id": project_id, "gate": gate}, indent=2))
+            return 1
+
+        print(project_to_workflow_response(project).model_dump_json(indent=2))
+
     return 0
 
 
@@ -117,6 +169,21 @@ def eval_project_draft_command(fixture: str, output_dir: str | None) -> int:
     return 0 if report.summary.passed else 1
 
 
+def eval_review_gates_command(fixture: str, output_dir: str | None) -> int:
+    case = EvalCase.from_file(fixture)
+
+    with SessionLocal() as db:
+        report = run_review_gate_transition_eval(db, case)
+
+    if output_dir:
+        report_path = report.write(output_dir)
+        output = report.to_dict() | {"report_path": str(report_path)}
+        print(json.dumps(output, indent=2, sort_keys=True))
+    else:
+        print(report.to_json())
+
+    return 0 if report.summary.passed else 1
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
-

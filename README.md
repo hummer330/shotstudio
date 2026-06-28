@@ -113,6 +113,22 @@ source .venv/bin/activate
 python -m shotstudio_api.cli inspect-project <project-id>
 ```
 
+Approve a review gate:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli approve-gate <project-id> concept --actor codex
+```
+
+Run the review-gate transition eval:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli eval-review-gates ../../evals/cases/review_gate_transition.json
+```
+
 Feature flags are exposed through:
 
 ```bash
