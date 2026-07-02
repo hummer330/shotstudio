@@ -33,6 +33,7 @@ REVIEW_GATE_TRANSITIONS_FEATURE = "review_gate_transitions"
 SCRIPT_GENERATION_FEATURE = "script_generation"
 SHOT_PLAN_GENERATION_FEATURE = "shot_plan_generation"
 VIDEO_GENERATION_FEATURE = "video_generation"
+AGENT_SCRIPT_GENERATION_FEATURE = "agent_script_generation"
 
 
 def run_project_draft_eval(db: Session, case: EvalCase):

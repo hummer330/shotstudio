@@ -12,6 +12,7 @@ from agent_framework import EvalCase, FeatureFlagRegistry  # noqa: E402
 
 from shotstudio_api.database import SessionLocal  # noqa: E402
 from shotstudio_api.eval_service import (  # noqa: E402
+    AGENT_SCRIPT_GENERATION_FEATURE,
     PROJECT_DRAFT_FEATURE,
     REVIEW_GATE_TRANSITIONS_FEATURE,
     SCRIPT_GENERATION_FEATURE,
@@ -26,6 +27,7 @@ from shotstudio_api.eval_service import (  # noqa: E402
 from shotstudio_api.generation_service import (  # noqa: E402
     generate_script_for_project,
     generate_shot_plan_for_project,
+    get_script_provider,
 )
 from shotstudio_api.video_service import generate_video_for_project  # noqa: E402
 from shotstudio_api.project_service import (  # noqa: E402
@@ -51,7 +53,7 @@ def main() -> int:
     if args.command == "approve-gate":
         return approve_gate_command(args.project_id, args.gate, args.actor)
     if args.command == "generate-script":
-        return generate_script_command(args.project_id, args.actor)
+        return generate_script_command(args.project_id, args.actor, args.provider)
     if args.command == "generate-shot-plan":
         return workflow_action_command(generate_shot_plan_for_project, args.project_id, args.actor)
     if args.command == "generate-video":
@@ -103,6 +105,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     generate_script_parser.add_argument("project_id")
     generate_script_parser.add_argument("--actor", default="cli")
+    generate_script_parser.add_argument(
+        "--provider",
+        default="template",
+        choices=["template", "agent"],
+        help="template = deterministic; agent = LangGraph writer+critic pipeline (needs ANTHROPIC_API_KEY).",
+    )
 
     shot_plan_parser = subparsers.add_parser(
         "generate-shot-plan",
@@ -164,6 +172,7 @@ def flags_command() -> int:
             SCRIPT_GENERATION_FEATURE: True,
             SHOT_PLAN_GENERATION_FEATURE: True,
             VIDEO_GENERATION_FEATURE: True,
+            AGENT_SCRIPT_GENERATION_FEATURE: False,
         }
     )
     print(
@@ -188,6 +197,10 @@ def flags_command() -> int:
                 VIDEO_GENERATION_FEATURE: registry.describe(
                     VIDEO_GENERATION_FEATURE,
                     "Generate videos from shot plans and record provider cost.",
+                ).__dict__,
+                AGENT_SCRIPT_GENERATION_FEATURE: registry.describe(
+                    AGENT_SCRIPT_GENERATION_FEATURE,
+                    "Multi-agent LangGraph writer+critic script generation via Claude.",
                 ).__dict__,
             },
             indent=2,
@@ -233,10 +246,11 @@ def approve_gate_command(project_id: str, gate: str, actor: str) -> int:
     return 0
 
 
-def generate_script_command(project_id: str, actor: str) -> int:
+def generate_script_command(project_id: str, actor: str, provider_name: str = "template") -> int:
     with SessionLocal() as db:
         try:
-            project = generate_script_for_project(db, project_id, actor=actor)
+            provider = get_script_provider(provider_name)
+            project = generate_script_for_project(db, project_id, actor=actor, provider=provider)
         except WorkflowError as error:
             print(json.dumps({"error": str(error), "project_id": project_id}, indent=2))
             return 1

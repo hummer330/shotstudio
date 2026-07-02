@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     app_env: str = "local"
     cors_origins: str = "http://localhost:5173"
     database_url: str = "postgresql+psycopg://shotstudio:shotstudio@localhost:55432/shotstudio"
+    anthropic_api_key: str | None = Field(default=None, repr=False)
+    agent_writer_model: str = "claude-opus-4-8"
+    agent_critic_model: str = "claude-opus-4-8"
     runway_api_key: str | None = Field(default=None, repr=False)
     google_ai_api_key: str | None = Field(default=None, repr=False)
     tiktok_client_key: str | None = Field(default=None, repr=False)

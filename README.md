@@ -137,6 +137,15 @@ source .venv/bin/activate
 python -m shotstudio_api.cli generate-script <project-id> --actor codex
 ```
 
+Generate a script with the multi-agent LangGraph pipeline (writer + critic,
+requires `ANTHROPIC_API_KEY`):
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli generate-script <project-id> --provider agent
+```
+
 Run the script generation eval:
 
 ```bash

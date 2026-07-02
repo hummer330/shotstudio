@@ -72,6 +72,18 @@ ShotStudio should include a cost ledger before public SaaS launch:
 - retry/regeneration tracking
 - admin markup configuration
 
+## Agent Framework Decision
+
+Content generation agents use **LangGraph** (chosen 2026-07-03 over Claude
+Agent SDK, Strands, CrewAI, and PydanticAI). Rationale: the production
+pipeline is a known workflow with human review gates, which maps directly to
+a state graph; LangGraph supports Postgres checkpointing (matching the
+"persist state in Postgres" rule) and any model provider (matching the
+provider-abstraction rule). The first agentic stage is script generation:
+a writer agent drafted by Claude, reviewed by a critic agent, with up to two
+revision loops. The Claude Agent SDK remains a candidate for a future
+open-ended research/producer agent.
+
 ## Agentic Development Framework
 
 ShotStudio uses an internal reusable framework for agent-friendly development loops:

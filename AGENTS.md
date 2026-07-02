@@ -60,6 +60,22 @@ Content generation providers implement the interfaces in
 LLM providers must return the same machine-readable script structure and be
 recorded through `GenerationJob` rows.
 
+Agentic generation uses **LangGraph** (decided 2026-07-03). The
+writer + critic script pipeline lives in
+`apps/api/shotstudio_api/agents/script_agents.py` (Claude via
+langchain-anthropic, max 2 critic revision loops, `agent_script_generation`
+flag, default off). Run it with:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+ANTHROPIC_API_KEY=... python -m shotstudio_api.cli generate-script <project-id> --provider agent
+```
+
+New agentic stages must be LangGraph graphs implementing the existing
+provider protocols — never one-shot LLM calls, and never a hard dependency
+that breaks the deterministic template/eval path.
+
 Video providers implement the `VideoProvider` interface in
 `apps/api/shotstudio_api/video_service.py`. The deterministic
 `MockVideoProvider` is the default; every video generation must record a

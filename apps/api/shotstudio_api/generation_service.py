@@ -91,6 +91,25 @@ def get_default_script_provider() -> ScriptProvider:
     return TemplateScriptProvider()
 
 
+def get_script_provider(name: str) -> ScriptProvider:
+    normalized = name.strip().lower()
+    if normalized == "template":
+        return TemplateScriptProvider()
+    if normalized in {"agent", "langgraph"}:
+        import os
+
+        from shotstudio_api.config import get_settings
+
+        if not (get_settings().anthropic_api_key or os.getenv("ANTHROPIC_API_KEY")):
+            raise WorkflowError(
+                "Agent script provider requires ANTHROPIC_API_KEY (env or .env)."
+            )
+        from shotstudio_api.agents import LangGraphScriptProvider
+
+        return LangGraphScriptProvider()
+    raise WorkflowError(f"Unknown script provider: {name}")
+
+
 def generate_script_for_project(
     db: Session,
     project_id: str,
