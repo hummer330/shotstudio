@@ -54,6 +54,14 @@ python -m shotstudio_api.cli eval-shot-plan ../../evals/cases/shot_plan_generati
 python -m shotstudio_api.cli eval-video-generation ../../evals/cases/video_generation.json
 ```
 
+Export guarantees are checked with:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli eval-export ../../evals/cases/project_export.json
+```
+
 Content generation providers implement the interfaces in
 `apps/api/shotstudio_api/generation_service.py`. The deterministic
 `TemplateScriptProvider` is the default for local development and evals; real

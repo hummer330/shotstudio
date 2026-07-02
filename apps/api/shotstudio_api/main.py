@@ -18,6 +18,7 @@ from shotstudio_api.generation_service import (
     generate_script_for_project,
     generate_shot_plan_for_project,
 )
+from shotstudio_api.export_service import export_project as export_project_record
 from shotstudio_api.schemas import WorkflowActionRequest
 from shotstudio_api.video_service import generate_video_for_project
 from shotstudio_api.workflow_service import WorkflowError, approve_review_gate
@@ -122,3 +123,18 @@ def generate_project_video(
         raise HTTPException(status_code=409, detail=str(error)) from error
 
     return project_to_workflow_response(project)
+
+
+@app.post("/projects/{project_id}/export")
+def export_project(
+    project_id: str,
+    payload: WorkflowActionRequest,
+    db: Session = Depends(get_db),
+) -> dict:
+    try:
+        project = export_project_record(db, project_id, actor=payload.actor)
+    except WorkflowError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    latest_export = sorted(project.exports, key=lambda export: export.created_at)[-1]
+    return latest_export.content

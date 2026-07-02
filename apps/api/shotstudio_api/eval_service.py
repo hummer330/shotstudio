@@ -17,6 +17,7 @@ from agent_framework.assertions import (  # noqa: E402
     assert_truthy,
 )
 
+from shotstudio_api.export_service import export_project
 from shotstudio_api.generation_service import (
     generate_script_for_project,
     generate_shot_plan_for_project,
@@ -34,6 +35,7 @@ SCRIPT_GENERATION_FEATURE = "script_generation"
 SHOT_PLAN_GENERATION_FEATURE = "shot_plan_generation"
 VIDEO_GENERATION_FEATURE = "video_generation"
 AGENT_SCRIPT_GENERATION_FEATURE = "agent_script_generation"
+EXPORT_FEATURE = "project_export"
 
 
 def run_project_draft_eval(db: Session, case: EvalCase):
@@ -371,6 +373,74 @@ def evaluate_video_generation(
             "estimated_cost_usd": str(cost_record.estimated_cost_usd) if cost_record else None,
         },
         "transition_triggers": transition_triggers,
+    }
+
+
+def run_export_eval(db: Session, case: EvalCase):
+    runner = EvalRunner(
+        feature=EXPORT_FEATURE,
+        evaluator=lambda eval_case: evaluate_export(db, eval_case),
+    )
+    return runner.run(case)
+
+
+def evaluate_export(
+    db: Session,
+    case: EvalCase,
+) -> tuple[list[AssertionResult], dict[str, Any]]:
+    payload = CreateProjectDraftRequest(**case.input)
+    created = create_project_draft(db, payload)
+
+    blocked_before_publish_approval = capture_workflow_error(
+        lambda: export_project(db, created.id, actor="eval")
+    )
+    approve_review_gate(db, created.id, "concept", actor="eval")
+    generate_script_for_project(db, created.id, actor="eval")
+    approve_review_gate(db, created.id, "script", actor="eval")
+    generate_shot_plan_for_project(db, created.id, actor="eval")
+    generate_video_for_project(db, created.id, actor="eval")
+    approve_review_gate(db, created.id, "final_video", actor="eval")
+
+    project = export_project(db, created.id, actor="eval")
+    blocked_duplicate_export = capture_workflow_error(
+        lambda: export_project(db, created.id, actor="eval")
+    )
+
+    exports = sorted(project.exports, key=lambda export: export.created_at)
+    content = exports[-1].content if exports else {}
+    platforms = content.get("platforms", [])
+    scripts = sorted(project.scripts, key=lambda script: script.created_at)
+    script_captions = scripts[-1].content.get("captions", []) if scripts else []
+    transitions = sorted(project.transitions, key=lambda transition: transition.created_at)
+
+    assertions = [
+        assert_truthy("export_blocked_before_publish_approval", blocked_before_publish_approval),
+        assert_min_count("export_count", len(exports), 1),
+        assert_truthy("video_uri_present", content.get("video", {}).get("uri")),
+        assert_equal("captions_match_script", content.get("captions"), script_captions),
+        assert_equal(
+            "platform_entries_match_brief",
+            [entry.get("platform") for entry in platforms],
+            case.input.get("platforms"),
+        ),
+        assert_truthy(
+            "every_platform_has_caption_and_hashtags",
+            platforms
+            and all(entry.get("post_caption") and entry.get("hashtags") for entry in platforms),
+        ),
+        assert_equal(
+            "latest_transition_trigger",
+            transitions[-1].trigger if transitions else None,
+            "export_created",
+        ),
+        assert_truthy("duplicate_export_blocked", blocked_duplicate_export),
+    ]
+
+    return assertions, {
+        "project_id": str(project.id),
+        "blocked_before_publish_approval": blocked_before_publish_approval,
+        "blocked_duplicate_export": blocked_duplicate_export,
+        "export": content,
     }
 
 

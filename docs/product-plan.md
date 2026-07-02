@@ -110,3 +110,5 @@ The third implemented eval is `script_generation`, which verifies that script ge
 The fourth implemented eval is `shot_plan_generation`, which verifies that shot plans are blocked until the script gate is approved, derive one shot per script scene with prompts and durations, and record an audit transition.
 
 The fifth implemented eval is `video_generation`, which verifies that video generation requires a shot plan, records a `GenerationJob` and a `ProviderCostRecord` with estimated cost, transitions through `video_generating` to `video_ready`, and that the final gate then approves the project for publish. This completes the mock end-to-end pipeline from brief to publish approval.
+
+The sixth implemented eval is `project_export`, which verifies that export is blocked until publish approval, bundles video metadata, script captions, and per-platform post captions with deterministic hashtags, and blocks duplicate exports. This completes the MVP loop from brief to platform-ready export.

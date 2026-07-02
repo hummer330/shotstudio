@@ -90,6 +90,9 @@ class Project(Base):
     transitions: Mapped[list["ProjectTransition"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
+    exports: Mapped[list["Export"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
 
 
 class Brief(Base):
@@ -218,6 +221,19 @@ class GenerationJob(Base):
     cost_records: Mapped[list["ProviderCostRecord"]] = relationship(
         back_populates="generation_job", cascade="all, delete-orphan"
     )
+
+
+class Export(Base):
+    __tablename__ = "exports"
+
+    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"), nullable=False)
+    content: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    project: Mapped[Project] = relationship(back_populates="exports")
 
 
 class ProviderCostRecord(Base):

@@ -13,6 +13,7 @@ from agent_framework import EvalCase, FeatureFlagRegistry  # noqa: E402
 from shotstudio_api.database import SessionLocal  # noqa: E402
 from shotstudio_api.eval_service import (  # noqa: E402
     AGENT_SCRIPT_GENERATION_FEATURE,
+    EXPORT_FEATURE,
     PROJECT_DRAFT_FEATURE,
     REVIEW_GATE_TRANSITIONS_FEATURE,
     SCRIPT_GENERATION_FEATURE,
@@ -20,10 +21,12 @@ from shotstudio_api.eval_service import (  # noqa: E402
     VIDEO_GENERATION_FEATURE,
     run_project_draft_eval,
     run_review_gate_transition_eval,
+    run_export_eval,
     run_script_generation_eval,
     run_shot_plan_eval,
     run_video_generation_eval,
 )
+from shotstudio_api.export_service import export_project  # noqa: E402
 from shotstudio_api.generation_service import (  # noqa: E402
     generate_script_for_project,
     generate_shot_plan_for_project,
@@ -58,6 +61,8 @@ def main() -> int:
         return workflow_action_command(generate_shot_plan_for_project, args.project_id, args.actor)
     if args.command == "generate-video":
         return workflow_action_command(generate_video_for_project, args.project_id, args.actor)
+    if args.command == "export-project":
+        return export_project_command(args.project_id, args.actor)
     if args.command == "eval-project-draft":
         return eval_project_draft_command(args.fixture, args.output_dir)
     if args.command == "eval-review-gates":
@@ -68,6 +73,8 @@ def main() -> int:
         return eval_report_command(run_shot_plan_eval, args.fixture, args.output_dir)
     if args.command == "eval-video-generation":
         return eval_report_command(run_video_generation_eval, args.fixture, args.output_dir)
+    if args.command == "eval-export":
+        return eval_report_command(run_export_eval, args.fixture, args.output_dir)
 
     parser.print_help()
     return 1
@@ -126,6 +133,13 @@ def build_parser() -> argparse.ArgumentParser:
     video_parser.add_argument("project_id")
     video_parser.add_argument("--actor", default="cli")
 
+    export_parser = subparsers.add_parser(
+        "export-project",
+        help="Export platform-ready captions, hashtags, and video metadata.",
+    )
+    export_parser.add_argument("project_id")
+    export_parser.add_argument("--actor", default="cli")
+
     eval_parser = subparsers.add_parser(
         "eval-project-draft",
         help="Run deterministic checks for the project draft workflow.",
@@ -161,6 +175,13 @@ def build_parser() -> argparse.ArgumentParser:
     video_eval_parser.add_argument("fixture")
     video_eval_parser.add_argument("--output-dir", default=None)
 
+    export_eval_parser = subparsers.add_parser(
+        "eval-export",
+        help="Run deterministic checks for the export step.",
+    )
+    export_eval_parser.add_argument("fixture")
+    export_eval_parser.add_argument("--output-dir", default=None)
+
     return parser
 
 
@@ -173,6 +194,7 @@ def flags_command() -> int:
             SHOT_PLAN_GENERATION_FEATURE: True,
             VIDEO_GENERATION_FEATURE: True,
             AGENT_SCRIPT_GENERATION_FEATURE: False,
+            EXPORT_FEATURE: True,
         }
     )
     print(
@@ -201,6 +223,10 @@ def flags_command() -> int:
                 AGENT_SCRIPT_GENERATION_FEATURE: registry.describe(
                     AGENT_SCRIPT_GENERATION_FEATURE,
                     "Multi-agent LangGraph writer+critic script generation via Claude.",
+                ).__dict__,
+                EXPORT_FEATURE: registry.describe(
+                    EXPORT_FEATURE,
+                    "Export platform-ready captions, hashtags, and video metadata.",
                 ).__dict__,
             },
             indent=2,
@@ -269,6 +295,20 @@ def workflow_action_command(action, project_id: str, actor: str) -> int:
             return 1
 
         print(project_to_workflow_response(project).model_dump_json(indent=2))
+
+    return 0
+
+
+def export_project_command(project_id: str, actor: str) -> int:
+    with SessionLocal() as db:
+        try:
+            project = export_project(db, project_id, actor=actor)
+        except WorkflowError as error:
+            print(json.dumps({"error": str(error), "project_id": project_id}, indent=2))
+            return 1
+
+        latest_export = sorted(project.exports, key=lambda export: export.created_at)[-1]
+        print(json.dumps(latest_export.content, indent=2))
 
     return 0
 

@@ -1,0 +1,12 @@
+{
+  "id": "project_export",
+  "description": "Verify export requires publish approval, bundles video metadata, script captions, and per-platform captions with hashtags.",
+  "input": {
+    "purpose": "Announce that ShotStudio now exports platform-ready video packages in one click.",
+    "audience": "Creators tired of rewriting captions for every platform.",
+    "offer": "ShotStudio export",
+    "platforms": ["TikTok", "RedNote", "Facebook"],
+    "tone": "punchy, helpful, direct"
+  },
+  "expectations": {}
+}
