@@ -129,6 +129,22 @@ source .venv/bin/activate
 python -m shotstudio_api.cli eval-review-gates ../../evals/cases/review_gate_transition.json
 ```
 
+Generate a script for a concept-approved project:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli generate-script <project-id> --actor codex
+```
+
+Run the script generation eval:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli eval-script-generation ../../evals/cases/script_generation.json
+```
+
 Feature flags are exposed through:
 
 ```bash

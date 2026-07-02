@@ -19,3 +19,7 @@ generated/
 media/
 
 apps/web/vite.config.js
+
+.codegraph/
+.cursor/
+.serena/

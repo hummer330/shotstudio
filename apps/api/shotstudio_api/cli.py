@@ -14,9 +14,12 @@ from shotstudio_api.database import SessionLocal  # noqa: E402
 from shotstudio_api.eval_service import (  # noqa: E402
     PROJECT_DRAFT_FEATURE,
     REVIEW_GATE_TRANSITIONS_FEATURE,
+    SCRIPT_GENERATION_FEATURE,
     run_project_draft_eval,
     run_review_gate_transition_eval,
+    run_script_generation_eval,
 )
+from shotstudio_api.generation_service import generate_script_for_project  # noqa: E402
 from shotstudio_api.project_service import (  # noqa: E402
     create_project_draft,
     get_project_draft,
@@ -39,10 +42,14 @@ def main() -> int:
         return inspect_project_command(args.project_id)
     if args.command == "approve-gate":
         return approve_gate_command(args.project_id, args.gate, args.actor)
+    if args.command == "generate-script":
+        return generate_script_command(args.project_id, args.actor)
     if args.command == "eval-project-draft":
         return eval_project_draft_command(args.fixture, args.output_dir)
     if args.command == "eval-review-gates":
         return eval_review_gates_command(args.fixture, args.output_dir)
+    if args.command == "eval-script-generation":
+        return eval_script_generation_command(args.fixture, args.output_dir)
 
     parser.print_help()
     return 1
@@ -74,6 +81,13 @@ def build_parser() -> argparse.ArgumentParser:
     approve_parser.add_argument("gate")
     approve_parser.add_argument("--actor", default="cli")
 
+    generate_script_parser = subparsers.add_parser(
+        "generate-script",
+        help="Generate a script for a concept-approved project and record the transition.",
+    )
+    generate_script_parser.add_argument("project_id")
+    generate_script_parser.add_argument("--actor", default="cli")
+
     eval_parser = subparsers.add_parser(
         "eval-project-draft",
         help="Run deterministic checks for the project draft workflow.",
@@ -88,6 +102,13 @@ def build_parser() -> argparse.ArgumentParser:
     transition_eval_parser.add_argument("fixture")
     transition_eval_parser.add_argument("--output-dir", default=None)
 
+    script_eval_parser = subparsers.add_parser(
+        "eval-script-generation",
+        help="Run deterministic checks for gated script generation.",
+    )
+    script_eval_parser.add_argument("fixture")
+    script_eval_parser.add_argument("--output-dir", default=None)
+
     return parser
 
 
@@ -96,6 +117,7 @@ def flags_command() -> int:
         defaults={
             PROJECT_DRAFT_FEATURE: True,
             REVIEW_GATE_TRANSITIONS_FEATURE: True,
+            SCRIPT_GENERATION_FEATURE: True,
         }
     )
     print(
@@ -108,6 +130,10 @@ def flags_command() -> int:
                 REVIEW_GATE_TRANSITIONS_FEATURE: registry.describe(
                     REVIEW_GATE_TRANSITIONS_FEATURE,
                     "Enforce review gates and persist project transition history.",
+                ).__dict__,
+                SCRIPT_GENERATION_FEATURE: registry.describe(
+                    SCRIPT_GENERATION_FEATURE,
+                    "Generate machine-readable scripts behind the concept review gate.",
                 ).__dict__,
             },
             indent=2,
@@ -153,6 +179,19 @@ def approve_gate_command(project_id: str, gate: str, actor: str) -> int:
     return 0
 
 
+def generate_script_command(project_id: str, actor: str) -> int:
+    with SessionLocal() as db:
+        try:
+            project = generate_script_for_project(db, project_id, actor=actor)
+        except WorkflowError as error:
+            print(json.dumps({"error": str(error), "project_id": project_id}, indent=2))
+            return 1
+
+        print(project_to_workflow_response(project).model_dump_json(indent=2))
+
+    return 0
+
+
 def eval_project_draft_command(fixture: str, output_dir: str | None) -> int:
     case = EvalCase.from_file(fixture)
 
@@ -174,6 +213,22 @@ def eval_review_gates_command(fixture: str, output_dir: str | None) -> int:
 
     with SessionLocal() as db:
         report = run_review_gate_transition_eval(db, case)
+
+    if output_dir:
+        report_path = report.write(output_dir)
+        output = report.to_dict() | {"report_path": str(report_path)}
+        print(json.dumps(output, indent=2, sort_keys=True))
+    else:
+        print(report.to_json())
+
+    return 0 if report.summary.passed else 1
+
+
+def eval_script_generation_command(fixture: str, output_dir: str | None) -> int:
+    case = EvalCase.from_file(fixture)
+
+    with SessionLocal() as db:
+        report = run_script_generation_eval(db, case)
 
     if output_dir:
         report_path = report.write(output_dir)

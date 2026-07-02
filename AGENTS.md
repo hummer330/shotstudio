@@ -37,6 +37,20 @@ source .venv/bin/activate
 python -m shotstudio_api.cli eval-review-gates ../../evals/cases/review_gate_transition.json
 ```
 
+Script generation guarantees are checked with:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli eval-script-generation ../../evals/cases/script_generation.json
+```
+
+Content generation providers implement the interfaces in
+`apps/api/shotstudio_api/generation_service.py`. The deterministic
+`TemplateScriptProvider` is the default for local development and evals; real
+LLM providers must return the same machine-readable script structure and be
+recorded through `GenerationJob` rows.
+
 Do not hide important state in the frontend. Persist artifacts and workflow state in Postgres so other agents can inspect and continue work.
 
 Reusable agent-development primitives belong in `packages/agent-framework`. ShotStudio-specific adapters belong in `apps/api/shotstudio_api`.

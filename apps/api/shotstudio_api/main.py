@@ -14,6 +14,8 @@ from shotstudio_api.schemas import (
     ProjectDraftResponse,
     ProjectWorkflowResponse,
 )
+from shotstudio_api.generation_service import generate_script_for_project
+from shotstudio_api.schemas import GenerateScriptRequest
 from shotstudio_api.workflow_service import WorkflowError, approve_review_gate
 
 settings = get_settings()
@@ -70,6 +72,20 @@ def approve_project_review_gate(
 ) -> ProjectWorkflowResponse:
     try:
         project = approve_review_gate(db, project_id, payload.gate, actor=payload.actor)
+    except WorkflowError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    return project_to_workflow_response(project)
+
+
+@app.post("/projects/{project_id}/script/generate", response_model=ProjectWorkflowResponse)
+def generate_project_script(
+    project_id: str,
+    payload: GenerateScriptRequest,
+    db: Session = Depends(get_db),
+) -> ProjectWorkflowResponse:
+    try:
+        project = generate_script_for_project(db, project_id, actor=payload.actor)
     except WorkflowError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
 

@@ -1,0 +1,158 @@
+from typing import Any, Protocol
+
+from sqlalchemy.orm import Session
+
+from shotstudio_api.models import (
+    Brief,
+    Concept,
+    GenerationJob,
+    GenerationJobStatus,
+    Project,
+    ProjectStatus,
+    Script,
+)
+from shotstudio_api.workflow_service import (
+    WorkflowError,
+    load_project_for_workflow,
+    require_status,
+    transition_project,
+)
+
+
+class ScriptProvider(Protocol):
+    name: str
+    model: str
+
+    def generate_script(self, brief: Brief, concept: Concept) -> dict[str, Any]: ...
+
+
+class TemplateScriptProvider:
+    """Deterministic script provider used for local development and evals.
+
+    Real LLM providers must implement the same interface and return the same
+    machine-readable script structure.
+    """
+
+    name = "template"
+    model = "template-script-v1"
+
+    def generate_script(self, brief: Brief, concept: Concept) -> dict[str, Any]:
+        purpose = brief.purpose.strip().rstrip(".!?")
+        audience = brief.audience.strip().rstrip(".!?")
+        offer = brief.offer.strip().rstrip(".!?")
+
+        hook = f"Stop scrolling: {offer} is here."
+        cta = f"Try {offer} today."
+        scenes = [
+            {
+                "sequence": 1,
+                "beat": "hook",
+                "caption": hook,
+                "visual_direction": f"Fast cut opener for {audience}, bold on-screen text.",
+                "duration_seconds": 3,
+            },
+            {
+                "sequence": 2,
+                "beat": "problem",
+                "caption": f"Made for {audience}.",
+                "visual_direction": "Relatable problem moment, handheld feel.",
+                "duration_seconds": 6,
+            },
+            {
+                "sequence": 3,
+                "beat": "payoff",
+                "caption": f"{purpose}.",
+                "visual_direction": f"Show the offer in action. Keep the tone {brief.tone}.",
+                "duration_seconds": 8,
+            },
+            {
+                "sequence": 4,
+                "beat": "cta",
+                "caption": cta,
+                "visual_direction": "End card with CTA text and logo.",
+                "duration_seconds": 3,
+            },
+        ]
+
+        return {
+            "version": 1,
+            "concept_title": concept.title,
+            "hook": hook,
+            "cta": cta,
+            "tone": brief.tone,
+            "platform_targets": list(brief.platforms),
+            "scenes": scenes,
+            "captions": [scene["caption"] for scene in scenes],
+        }
+
+
+def get_default_script_provider() -> ScriptProvider:
+    return TemplateScriptProvider()
+
+
+def generate_script_for_project(
+    db: Session,
+    project_id: str,
+    actor: str = "system",
+    provider: ScriptProvider | None = None,
+) -> Project:
+    provider = provider or get_default_script_provider()
+    project = load_project_for_workflow(db, project_id)
+    require_status(project, ProjectStatus.CONCEPT_APPROVED, "generate script")
+
+    concept = select_concept(project)
+    request_payload = {
+        "purpose": project.brief.purpose,
+        "audience": project.brief.audience,
+        "offer": project.brief.offer,
+        "tone": project.brief.tone,
+        "platforms": list(project.brief.platforms),
+        "concept_id": str(concept.id),
+        "concept_body": concept.body,
+    }
+
+    job = GenerationJob(
+        project_id=project.id,
+        provider=provider.name,
+        status=GenerationJobStatus.RUNNING,
+        request_payload=request_payload,
+    )
+    db.add(job)
+    db.flush()
+
+    script_content = provider.generate_script(project.brief, concept)
+    script = Script(project_id=project.id, content=script_content)
+    db.add(script)
+    db.flush()
+
+    job.status = GenerationJobStatus.SUCCEEDED
+    job.result_payload = {"script_id": str(script.id), "model": provider.model}
+
+    transition_project(
+        db,
+        project,
+        to_status=ProjectStatus.SCRIPT_READY,
+        trigger="generate_script",
+        actor=actor,
+        metadata={
+            "script_id": str(script.id),
+            "generation_job_id": str(job.id),
+            "provider": provider.name,
+        },
+    )
+
+    db.commit()
+    db.refresh(project)
+    return load_project_for_workflow(db, str(project.id))
+
+
+def select_concept(project: Project) -> Concept:
+    concept = next(
+        (concept for concept in project.concepts if concept.is_selected),
+        project.concepts[0] if project.concepts else None,
+    )
+
+    if concept is None:
+        raise WorkflowError(f"Project has no concept to script: {project.id}")
+
+    return concept

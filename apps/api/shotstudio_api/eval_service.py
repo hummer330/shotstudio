@@ -17,7 +17,8 @@ from agent_framework.assertions import (  # noqa: E402
     assert_truthy,
 )
 
-from shotstudio_api.models import Project
+from shotstudio_api.generation_service import generate_script_for_project
+from shotstudio_api.models import GenerationJobStatus, Project
 from shotstudio_api.project_service import create_project_draft, get_project_draft
 from shotstudio_api.schemas import CreateProjectDraftRequest
 from shotstudio_api.workflow_service import WorkflowError, approve_review_gate
@@ -25,6 +26,7 @@ from shotstudio_api.workflow_service import WorkflowError, approve_review_gate
 
 PROJECT_DRAFT_FEATURE = "project_draft_persistence"
 REVIEW_GATE_TRANSITIONS_FEATURE = "review_gate_transitions"
+SCRIPT_GENERATION_FEATURE = "script_generation"
 
 
 def run_project_draft_eval(db: Session, case: EvalCase):
@@ -133,6 +135,84 @@ def evaluate_review_gate_transitions(
             for transition in transitions
         ],
         "review_gates": review_gate_states,
+    }
+
+
+def run_script_generation_eval(db: Session, case: EvalCase):
+    runner = EvalRunner(
+        feature=SCRIPT_GENERATION_FEATURE,
+        evaluator=lambda eval_case: evaluate_script_generation(db, eval_case),
+    )
+    return runner.run(case)
+
+
+def evaluate_script_generation(
+    db: Session,
+    case: EvalCase,
+) -> tuple[list[AssertionResult], dict[str, Any]]:
+    payload = CreateProjectDraftRequest(**case.input)
+    created = create_project_draft(db, payload)
+
+    blocked_before_concept_approval = capture_workflow_error(
+        lambda: generate_script_for_project(db, created.id, actor="eval")
+    )
+    approve_review_gate(db, created.id, "concept", actor="eval")
+    project = generate_script_for_project(db, created.id, actor="eval")
+    blocked_duplicate_generation = capture_workflow_error(
+        lambda: generate_script_for_project(db, created.id, actor="eval")
+    )
+
+    scripts = sorted(project.scripts, key=lambda script: script.created_at)
+    script_content = scripts[-1].content if scripts else {}
+    jobs = sorted(project.generation_jobs, key=lambda job: job.created_at)
+    latest_job = jobs[-1] if jobs else None
+    transitions = sorted(project.transitions, key=lambda transition: transition.created_at)
+
+    minimum_scenes = case.expectations.get("minimum_scenes", 3)
+    scenes = script_content.get("scenes", [])
+
+    assertions = [
+        assert_truthy("generation_blocked_before_concept_approval", blocked_before_concept_approval),
+        assert_equal("status_after_generation", project.status.value, "script_ready"),
+        assert_min_count("script_count", len(scripts), 1),
+        assert_min_count("scene_count", len(scenes), minimum_scenes),
+        assert_truthy("script_has_hook", script_content.get("hook")),
+        assert_truthy("script_has_cta", script_content.get("cta")),
+        assert_equal(
+            "captions_match_scenes",
+            script_content.get("captions"),
+            [scene.get("caption") for scene in scenes],
+        ),
+        assert_equal(
+            "script_targets_brief_platforms",
+            script_content.get("platform_targets"),
+            case.input.get("platforms"),
+        ),
+        assert_truthy("generation_job_recorded", latest_job),
+        assert_equal(
+            "generation_job_succeeded",
+            latest_job.status if latest_job else None,
+            GenerationJobStatus.SUCCEEDED,
+        ),
+        assert_equal(
+            "latest_transition_trigger",
+            transitions[-1].trigger if transitions else None,
+            "generate_script",
+        ),
+        assert_truthy("duplicate_generation_blocked", blocked_duplicate_generation),
+    ]
+
+    return assertions, {
+        "project_id": str(project.id),
+        "status": project.status.value,
+        "blocked_before_concept_approval": blocked_before_concept_approval,
+        "blocked_duplicate_generation": blocked_duplicate_generation,
+        "script": script_content,
+        "generation_job": {
+            "provider": latest_job.provider if latest_job else None,
+            "status": latest_job.status.value if latest_job else None,
+            "result_payload": latest_job.result_payload if latest_job else None,
+        },
     }
 
 

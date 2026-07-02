@@ -1,0 +1,15 @@
+{
+  "id": "script_generation",
+  "description": "Verify script generation is blocked before concept approval, produces a machine-readable script, and records a generation job.",
+  "input": {
+    "purpose": "Announce the ShotStudio script generator so creators can go from approved concept to caption-ready script.",
+    "audience": "Short-form creators who storyboard on their phone between shoots.",
+    "offer": "ShotStudio script generation",
+    "platforms": ["TikTok", "RedNote"],
+    "tone": "energetic, direct, practical"
+  },
+  "expectations": {
+    "status": "script_ready",
+    "minimum_scenes": 3
+  }
+}

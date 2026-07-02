@@ -28,6 +28,10 @@ class ApproveGateRequest(BaseModel):
     actor: str = "system"
 
 
+class GenerateScriptRequest(BaseModel):
+    actor: str = "system"
+
+
 class ReviewGateState(BaseModel):
     name: str
     status: str
