@@ -14,8 +14,12 @@ from shotstudio_api.schemas import (
     ProjectDraftResponse,
     ProjectWorkflowResponse,
 )
-from shotstudio_api.generation_service import generate_script_for_project
-from shotstudio_api.schemas import GenerateScriptRequest
+from shotstudio_api.generation_service import (
+    generate_script_for_project,
+    generate_shot_plan_for_project,
+)
+from shotstudio_api.schemas import WorkflowActionRequest
+from shotstudio_api.video_service import generate_video_for_project
 from shotstudio_api.workflow_service import WorkflowError, approve_review_gate
 
 settings = get_settings()
@@ -81,11 +85,39 @@ def approve_project_review_gate(
 @app.post("/projects/{project_id}/script/generate", response_model=ProjectWorkflowResponse)
 def generate_project_script(
     project_id: str,
-    payload: GenerateScriptRequest,
+    payload: WorkflowActionRequest,
     db: Session = Depends(get_db),
 ) -> ProjectWorkflowResponse:
     try:
         project = generate_script_for_project(db, project_id, actor=payload.actor)
+    except WorkflowError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    return project_to_workflow_response(project)
+
+
+@app.post("/projects/{project_id}/shot-plan/generate", response_model=ProjectWorkflowResponse)
+def generate_project_shot_plan(
+    project_id: str,
+    payload: WorkflowActionRequest,
+    db: Session = Depends(get_db),
+) -> ProjectWorkflowResponse:
+    try:
+        project = generate_shot_plan_for_project(db, project_id, actor=payload.actor)
+    except WorkflowError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    return project_to_workflow_response(project)
+
+
+@app.post("/projects/{project_id}/video/generate", response_model=ProjectWorkflowResponse)
+def generate_project_video(
+    project_id: str,
+    payload: WorkflowActionRequest,
+    db: Session = Depends(get_db),
+) -> ProjectWorkflowResponse:
+    try:
+        project = generate_video_for_project(db, project_id, actor=payload.actor)
     except WorkflowError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
 

@@ -17,16 +17,22 @@ from agent_framework.assertions import (  # noqa: E402
     assert_truthy,
 )
 
-from shotstudio_api.generation_service import generate_script_for_project
+from shotstudio_api.generation_service import (
+    generate_script_for_project,
+    generate_shot_plan_for_project,
+)
 from shotstudio_api.models import GenerationJobStatus, Project
 from shotstudio_api.project_service import create_project_draft, get_project_draft
 from shotstudio_api.schemas import CreateProjectDraftRequest
+from shotstudio_api.video_service import generate_video_for_project
 from shotstudio_api.workflow_service import WorkflowError, approve_review_gate
 
 
 PROJECT_DRAFT_FEATURE = "project_draft_persistence"
 REVIEW_GATE_TRANSITIONS_FEATURE = "review_gate_transitions"
 SCRIPT_GENERATION_FEATURE = "script_generation"
+SHOT_PLAN_GENERATION_FEATURE = "shot_plan_generation"
+VIDEO_GENERATION_FEATURE = "video_generation"
 
 
 def run_project_draft_eval(db: Session, case: EvalCase):
@@ -213,6 +219,157 @@ def evaluate_script_generation(
             "status": latest_job.status.value if latest_job else None,
             "result_payload": latest_job.result_payload if latest_job else None,
         },
+    }
+
+
+def run_shot_plan_eval(db: Session, case: EvalCase):
+    runner = EvalRunner(
+        feature=SHOT_PLAN_GENERATION_FEATURE,
+        evaluator=lambda eval_case: evaluate_shot_plan_generation(db, eval_case),
+    )
+    return runner.run(case)
+
+
+def evaluate_shot_plan_generation(
+    db: Session,
+    case: EvalCase,
+) -> tuple[list[AssertionResult], dict[str, Any]]:
+    payload = CreateProjectDraftRequest(**case.input)
+    created = create_project_draft(db, payload)
+
+    approve_review_gate(db, created.id, "concept", actor="eval")
+    generate_script_for_project(db, created.id, actor="eval")
+    blocked_before_script_approval = capture_workflow_error(
+        lambda: generate_shot_plan_for_project(db, created.id, actor="eval")
+    )
+    approve_review_gate(db, created.id, "script", actor="eval")
+    project = generate_shot_plan_for_project(db, created.id, actor="eval")
+    blocked_duplicate_plan = capture_workflow_error(
+        lambda: generate_shot_plan_for_project(db, created.id, actor="eval")
+    )
+
+    shot_plans = sorted(project.shot_plans, key=lambda plan: plan.created_at)
+    plan_content = shot_plans[-1].content if shot_plans else {}
+    shots = plan_content.get("shots", [])
+    scripts = sorted(project.scripts, key=lambda script: script.created_at)
+    scene_count = len(scripts[-1].content.get("scenes", [])) if scripts else 0
+    transitions = sorted(project.transitions, key=lambda transition: transition.created_at)
+
+    assertions = [
+        assert_truthy("plan_blocked_before_script_approval", blocked_before_script_approval),
+        assert_equal("status_unchanged_by_shot_plan", project.status.value, "script_approved"),
+        assert_min_count("shot_plan_count", len(shot_plans), 1),
+        assert_equal("shots_match_script_scenes", len(shots), scene_count),
+        assert_truthy(
+            "every_shot_has_prompt_and_duration",
+            all(shot.get("prompt") and shot.get("duration_seconds") for shot in shots),
+        ),
+        assert_equal(
+            "total_duration_matches_shots",
+            plan_content.get("total_duration_seconds"),
+            sum(shot.get("duration_seconds", 0) for shot in shots),
+        ),
+        assert_equal(
+            "latest_transition_trigger",
+            transitions[-1].trigger if transitions else None,
+            "generate_shot_plan",
+        ),
+        assert_truthy("duplicate_shot_plan_blocked", blocked_duplicate_plan),
+    ]
+
+    return assertions, {
+        "project_id": str(project.id),
+        "status": project.status.value,
+        "blocked_before_script_approval": blocked_before_script_approval,
+        "blocked_duplicate_plan": blocked_duplicate_plan,
+        "shot_plan": plan_content,
+    }
+
+
+def run_video_generation_eval(db: Session, case: EvalCase):
+    runner = EvalRunner(
+        feature=VIDEO_GENERATION_FEATURE,
+        evaluator=lambda eval_case: evaluate_video_generation(db, eval_case),
+    )
+    return runner.run(case)
+
+
+def evaluate_video_generation(
+    db: Session,
+    case: EvalCase,
+) -> tuple[list[AssertionResult], dict[str, Any]]:
+    payload = CreateProjectDraftRequest(**case.input)
+    created = create_project_draft(db, payload)
+
+    approve_review_gate(db, created.id, "concept", actor="eval")
+    generate_script_for_project(db, created.id, actor="eval")
+    approve_review_gate(db, created.id, "script", actor="eval")
+    blocked_without_shot_plan = capture_workflow_error(
+        lambda: generate_video_for_project(db, created.id, actor="eval")
+    )
+    generate_shot_plan_for_project(db, created.id, actor="eval")
+    project = generate_video_for_project(db, created.id, actor="eval")
+    status_after_generation = project.status.value
+
+    jobs = sorted(project.generation_jobs, key=lambda job: job.created_at)
+    video_job = jobs[-1] if jobs else None
+    cost_records = video_job.cost_records if video_job else []
+    cost_record = cost_records[0] if cost_records else None
+    transitions = sorted(project.transitions, key=lambda transition: transition.created_at)
+    transition_triggers = [transition.trigger for transition in transitions]
+
+    approved = approve_review_gate(db, created.id, "final_video", actor="eval")
+
+    assertions = [
+        assert_truthy("video_blocked_without_shot_plan", blocked_without_shot_plan),
+        assert_equal("status_after_generation", status_after_generation, "video_ready"),
+        assert_truthy(
+            "video_uri_recorded",
+            video_job.result_payload.get("video_uri") if video_job else None,
+        ),
+        assert_equal(
+            "video_job_succeeded",
+            video_job.status if video_job else None,
+            GenerationJobStatus.SUCCEEDED,
+        ),
+        assert_truthy("cost_record_written", cost_record),
+        assert_truthy(
+            "estimated_cost_positive",
+            cost_record and cost_record.estimated_cost_usd > 0,
+        ),
+        assert_equal(
+            "cost_units_are_seconds",
+            cost_record.unit_name if cost_record else None,
+            "seconds",
+        ),
+        assert_truthy(
+            "generating_transition_recorded",
+            "start_video_generation" in transition_triggers,
+        ),
+        assert_truthy(
+            "ready_transition_recorded",
+            "video_generation_succeeded" in transition_triggers,
+        ),
+        assert_equal(
+            "final_gate_approves_to_publish",
+            approved.status.value,
+            "approved_for_publish",
+        ),
+    ]
+
+    return assertions, {
+        "project_id": str(project.id),
+        "status_after_final_gate": approved.status.value,
+        "blocked_without_shot_plan": blocked_without_shot_plan,
+        "video_result": video_job.result_payload if video_job else None,
+        "cost_record": {
+            "provider": cost_record.provider if cost_record else None,
+            "model": cost_record.model if cost_record else None,
+            "units": cost_record.units if cost_record else None,
+            "unit_name": cost_record.unit_name if cost_record else None,
+            "estimated_cost_usd": str(cost_record.estimated_cost_usd) if cost_record else None,
+        },
+        "transition_triggers": transition_triggers,
     }
 
 

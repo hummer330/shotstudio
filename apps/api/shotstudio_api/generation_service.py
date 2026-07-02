@@ -10,6 +10,7 @@ from shotstudio_api.models import (
     Project,
     ProjectStatus,
     Script,
+    ShotPlan,
 )
 from shotstudio_api.workflow_service import (
     WorkflowError,
@@ -144,6 +145,106 @@ def generate_script_for_project(
     db.commit()
     db.refresh(project)
     return load_project_for_workflow(db, str(project.id))
+
+
+class ShotPlanProvider(Protocol):
+    name: str
+    model: str
+
+    def generate_shot_plan(self, brief: Brief, script: Script) -> dict[str, Any]: ...
+
+
+class TemplateShotPlanProvider:
+    """Deterministic shot plan provider derived from the approved script."""
+
+    name = "template"
+    model = "template-shot-plan-v1"
+
+    def generate_shot_plan(self, brief: Brief, script: Script) -> dict[str, Any]:
+        scenes = script.content.get("scenes", [])
+        shots = [
+            {
+                "sequence": scene["sequence"],
+                "beat": scene["beat"],
+                "prompt": (
+                    f"{scene['visual_direction']} On-screen caption: \"{scene['caption']}\". "
+                    f"Vertical 9:16, tone: {brief.tone}."
+                ),
+                "caption": scene["caption"],
+                "duration_seconds": scene["duration_seconds"],
+                "aspect_ratio": "9:16",
+            }
+            for scene in scenes
+        ]
+
+        return {
+            "version": 1,
+            "script_version": script.content.get("version"),
+            "aspect_ratio": "9:16",
+            "total_duration_seconds": sum(shot["duration_seconds"] for shot in shots),
+            "platform_targets": list(brief.platforms),
+            "shots": shots,
+        }
+
+
+def get_default_shot_plan_provider() -> ShotPlanProvider:
+    return TemplateShotPlanProvider()
+
+
+def generate_shot_plan_for_project(
+    db: Session,
+    project_id: str,
+    actor: str = "system",
+    provider: ShotPlanProvider | None = None,
+) -> Project:
+    provider = provider or get_default_shot_plan_provider()
+    project = load_project_for_workflow(db, project_id)
+    require_status(project, ProjectStatus.SCRIPT_APPROVED, "generate shot plan")
+
+    if project.shot_plans:
+        raise WorkflowError(f"Project already has a shot plan: {project.id}")
+
+    script = select_latest_script(project)
+    job = GenerationJob(
+        project_id=project.id,
+        provider=provider.name,
+        status=GenerationJobStatus.RUNNING,
+        request_payload={"script_id": str(script.id)},
+    )
+    db.add(job)
+    db.flush()
+
+    shot_plan_content = provider.generate_shot_plan(project.brief, script)
+    shot_plan = ShotPlan(project_id=project.id, content=shot_plan_content)
+    db.add(shot_plan)
+    db.flush()
+
+    job.status = GenerationJobStatus.SUCCEEDED
+    job.result_payload = {"shot_plan_id": str(shot_plan.id), "model": provider.model}
+
+    transition_project(
+        db,
+        project,
+        to_status=ProjectStatus.SCRIPT_APPROVED,
+        trigger="generate_shot_plan",
+        actor=actor,
+        metadata={
+            "shot_plan_id": str(shot_plan.id),
+            "generation_job_id": str(job.id),
+            "provider": provider.name,
+        },
+    )
+
+    db.commit()
+    db.refresh(project)
+    return load_project_for_workflow(db, str(project.id))
+
+
+def select_latest_script(project: Project) -> Script:
+    if not project.scripts:
+        raise WorkflowError(f"Project has no script to plan shots from: {project.id}")
+
+    return sorted(project.scripts, key=lambda script: script.created_at)[-1]
 
 
 def select_concept(project: Project) -> Concept:

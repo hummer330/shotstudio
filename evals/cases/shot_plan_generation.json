@@ -1,0 +1,14 @@
+{
+  "id": "shot_plan_generation",
+  "description": "Verify shot plan generation is blocked before script approval, derives shots from script scenes, and records the transition.",
+  "input": {
+    "purpose": "Show creators how ShotStudio turns an approved script into a ready-to-shoot plan.",
+    "audience": "Solo creators planning vertical video on a tight schedule.",
+    "offer": "ShotStudio shot planning",
+    "platforms": ["TikTok", "Facebook"],
+    "tone": "confident, visual, efficient"
+  },
+  "expectations": {
+    "status": "script_approved"
+  }
+}

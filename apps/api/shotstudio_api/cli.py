@@ -15,11 +15,19 @@ from shotstudio_api.eval_service import (  # noqa: E402
     PROJECT_DRAFT_FEATURE,
     REVIEW_GATE_TRANSITIONS_FEATURE,
     SCRIPT_GENERATION_FEATURE,
+    SHOT_PLAN_GENERATION_FEATURE,
+    VIDEO_GENERATION_FEATURE,
     run_project_draft_eval,
     run_review_gate_transition_eval,
     run_script_generation_eval,
+    run_shot_plan_eval,
+    run_video_generation_eval,
 )
-from shotstudio_api.generation_service import generate_script_for_project  # noqa: E402
+from shotstudio_api.generation_service import (  # noqa: E402
+    generate_script_for_project,
+    generate_shot_plan_for_project,
+)
+from shotstudio_api.video_service import generate_video_for_project  # noqa: E402
 from shotstudio_api.project_service import (  # noqa: E402
     create_project_draft,
     get_project_draft,
@@ -44,12 +52,20 @@ def main() -> int:
         return approve_gate_command(args.project_id, args.gate, args.actor)
     if args.command == "generate-script":
         return generate_script_command(args.project_id, args.actor)
+    if args.command == "generate-shot-plan":
+        return workflow_action_command(generate_shot_plan_for_project, args.project_id, args.actor)
+    if args.command == "generate-video":
+        return workflow_action_command(generate_video_for_project, args.project_id, args.actor)
     if args.command == "eval-project-draft":
         return eval_project_draft_command(args.fixture, args.output_dir)
     if args.command == "eval-review-gates":
         return eval_review_gates_command(args.fixture, args.output_dir)
     if args.command == "eval-script-generation":
         return eval_script_generation_command(args.fixture, args.output_dir)
+    if args.command == "eval-shot-plan":
+        return eval_report_command(run_shot_plan_eval, args.fixture, args.output_dir)
+    if args.command == "eval-video-generation":
+        return eval_report_command(run_video_generation_eval, args.fixture, args.output_dir)
 
     parser.print_help()
     return 1
@@ -88,6 +104,20 @@ def build_parser() -> argparse.ArgumentParser:
     generate_script_parser.add_argument("project_id")
     generate_script_parser.add_argument("--actor", default="cli")
 
+    shot_plan_parser = subparsers.add_parser(
+        "generate-shot-plan",
+        help="Generate a shot plan from the approved script.",
+    )
+    shot_plan_parser.add_argument("project_id")
+    shot_plan_parser.add_argument("--actor", default="cli")
+
+    video_parser = subparsers.add_parser(
+        "generate-video",
+        help="Generate a video from the shot plan and record provider cost.",
+    )
+    video_parser.add_argument("project_id")
+    video_parser.add_argument("--actor", default="cli")
+
     eval_parser = subparsers.add_parser(
         "eval-project-draft",
         help="Run deterministic checks for the project draft workflow.",
@@ -109,6 +139,20 @@ def build_parser() -> argparse.ArgumentParser:
     script_eval_parser.add_argument("fixture")
     script_eval_parser.add_argument("--output-dir", default=None)
 
+    shot_plan_eval_parser = subparsers.add_parser(
+        "eval-shot-plan",
+        help="Run deterministic checks for gated shot plan generation.",
+    )
+    shot_plan_eval_parser.add_argument("fixture")
+    shot_plan_eval_parser.add_argument("--output-dir", default=None)
+
+    video_eval_parser = subparsers.add_parser(
+        "eval-video-generation",
+        help="Run deterministic checks for gated video generation and cost records.",
+    )
+    video_eval_parser.add_argument("fixture")
+    video_eval_parser.add_argument("--output-dir", default=None)
+
     return parser
 
 
@@ -118,6 +162,8 @@ def flags_command() -> int:
             PROJECT_DRAFT_FEATURE: True,
             REVIEW_GATE_TRANSITIONS_FEATURE: True,
             SCRIPT_GENERATION_FEATURE: True,
+            SHOT_PLAN_GENERATION_FEATURE: True,
+            VIDEO_GENERATION_FEATURE: True,
         }
     )
     print(
@@ -134,6 +180,14 @@ def flags_command() -> int:
                 SCRIPT_GENERATION_FEATURE: registry.describe(
                     SCRIPT_GENERATION_FEATURE,
                     "Generate machine-readable scripts behind the concept review gate.",
+                ).__dict__,
+                SHOT_PLAN_GENERATION_FEATURE: registry.describe(
+                    SHOT_PLAN_GENERATION_FEATURE,
+                    "Generate shot plans from approved scripts behind the script review gate.",
+                ).__dict__,
+                VIDEO_GENERATION_FEATURE: registry.describe(
+                    VIDEO_GENERATION_FEATURE,
+                    "Generate videos from shot plans and record provider cost.",
                 ).__dict__,
             },
             indent=2,
@@ -190,6 +244,35 @@ def generate_script_command(project_id: str, actor: str) -> int:
         print(project_to_workflow_response(project).model_dump_json(indent=2))
 
     return 0
+
+
+def workflow_action_command(action, project_id: str, actor: str) -> int:
+    with SessionLocal() as db:
+        try:
+            project = action(db, project_id, actor=actor)
+        except WorkflowError as error:
+            print(json.dumps({"error": str(error), "project_id": project_id}, indent=2))
+            return 1
+
+        print(project_to_workflow_response(project).model_dump_json(indent=2))
+
+    return 0
+
+
+def eval_report_command(runner, fixture: str, output_dir: str | None) -> int:
+    case = EvalCase.from_file(fixture)
+
+    with SessionLocal() as db:
+        report = runner(db, case)
+
+    if output_dir:
+        report_path = report.write(output_dir)
+        output = report.to_dict() | {"report_path": str(report_path)}
+        print(json.dumps(output, indent=2, sort_keys=True))
+    else:
+        print(report.to_json())
+
+    return 0 if report.summary.passed else 1
 
 
 def eval_project_draft_command(fixture: str, output_dir: str | None) -> int:

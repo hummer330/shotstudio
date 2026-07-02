@@ -28,7 +28,7 @@ class ApproveGateRequest(BaseModel):
     actor: str = "system"
 
 
-class GenerateScriptRequest(BaseModel):
+class WorkflowActionRequest(BaseModel):
     actor: str = "system"
 
 

@@ -145,6 +145,24 @@ source .venv/bin/activate
 python -m shotstudio_api.cli eval-script-generation ../../evals/cases/script_generation.json
 ```
 
+Generate a shot plan, then a video, for a script-approved project:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli generate-shot-plan <project-id> --actor codex
+python -m shotstudio_api.cli generate-video <project-id> --actor codex
+```
+
+Run the shot plan and video generation evals:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python -m shotstudio_api.cli eval-shot-plan ../../evals/cases/shot_plan_generation.json
+python -m shotstudio_api.cli eval-video-generation ../../evals/cases/video_generation.json
+```
+
 Feature flags are exposed through:
 
 ```bash

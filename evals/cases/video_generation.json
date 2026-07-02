@@ -1,0 +1,14 @@
+{
+  "id": "video_generation",
+  "description": "Verify video generation requires a shot plan, records provider cost, transitions to video_ready, and can be approved for publish.",
+  "input": {
+    "purpose": "Demonstrate the full ShotStudio pipeline from brief to reviewed video.",
+    "audience": "Founders who want product videos without a production team.",
+    "offer": "ShotStudio video generation",
+    "platforms": ["TikTok", "RedNote", "Facebook"],
+    "tone": "bold, trustworthy, fast"
+  },
+  "expectations": {
+    "status": "video_ready"
+  }
+}

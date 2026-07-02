@@ -94,3 +94,7 @@ The first implemented eval is `project_draft_persistence`, which verifies that t
 The second implemented eval is `review_gate_transitions`, which verifies that workflow transitions are blocked until the right gate is approved and that transition history is persisted for other agents.
 
 The third implemented eval is `script_generation`, which verifies that script generation is blocked until the concept gate is approved, produces a machine-readable script (scenes, captions, hook, CTA, platform targets), and records a `GenerationJob` for the future cost ledger.
+
+The fourth implemented eval is `shot_plan_generation`, which verifies that shot plans are blocked until the script gate is approved, derive one shot per script scene with prompts and durations, and record an audit transition.
+
+The fifth implemented eval is `video_generation`, which verifies that video generation requires a shot plan, records a `GenerationJob` and a `ProviderCostRecord` with estimated cost, transitions through `video_generating` to `video_ready`, and that the final gate then approves the project for publish. This completes the mock end-to-end pipeline from brief to publish approval.
