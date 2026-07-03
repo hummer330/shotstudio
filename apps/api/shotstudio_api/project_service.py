@@ -1,8 +1,16 @@
 from sqlalchemy.orm import Session, selectinload
 
-from shotstudio_api.models import Brief, Concept, Project, ProjectStatus, ReviewGate
+from shotstudio_api.models import (
+    Brief,
+    Concept,
+    GenerationJobStatus,
+    Project,
+    ProjectStatus,
+    ReviewGate,
+)
 from shotstudio_api.schemas import (
     CreateProjectDraftRequest,
+    ProjectDetailResponse,
     ProjectDraftResponse,
     ProjectTransitionState,
     ProjectWorkflowResponse,
@@ -90,6 +98,66 @@ def get_project_workflow(db: Session, project_id: str) -> ProjectWorkflowRespons
         return None
 
     return project_to_workflow_response(project)
+
+
+def get_project_detail(db: Session, project_id: str) -> ProjectDetailResponse | None:
+    project = (
+        db.query(Project)
+        .options(
+            selectinload(Project.concepts),
+            selectinload(Project.review_gates),
+            selectinload(Project.transitions),
+            selectinload(Project.scripts),
+            selectinload(Project.shot_plans),
+            selectinload(Project.generation_jobs),
+            selectinload(Project.exports),
+        )
+        .filter(Project.id == project_id)
+        .one_or_none()
+    )
+
+    if project is None:
+        return None
+
+    workflow = project_to_workflow_response(project)
+    selected_concept = next(
+        (concept for concept in project.concepts if concept.is_selected),
+        project.concepts[0] if project.concepts else None,
+    )
+    latest_script = latest_by_created(project.scripts)
+    latest_shot_plan = latest_by_created(project.shot_plans)
+    latest_export = latest_by_created(project.exports)
+    video_jobs = [
+        job
+        for job in project.generation_jobs
+        if job.status == GenerationJobStatus.SUCCEEDED
+        and job.result_payload
+        and job.result_payload.get("video_uri")
+    ]
+    latest_video_job = latest_by_created(video_jobs)
+
+    return ProjectDetailResponse(
+        id=workflow.id,
+        title=workflow.title,
+        status=workflow.status,
+        concept=selected_concept.body if selected_concept else "",
+        review_gates=workflow.review_gates,
+        transitions=workflow.transitions,
+        script=latest_script.content if latest_script else None,
+        shot_plan=latest_shot_plan.content if latest_shot_plan else None,
+        video=(
+            latest_video_job.result_payload | {"provider": latest_video_job.provider}
+            if latest_video_job
+            else None
+        ),
+        export=latest_export.content if latest_export else None,
+    )
+
+
+def latest_by_created(items):
+    if not items:
+        return None
+    return sorted(items, key=lambda item: item.created_at)[-1]
 
 
 def project_to_draft_response(project: Project) -> ProjectDraftResponse:

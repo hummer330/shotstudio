@@ -30,6 +30,7 @@ class ApproveGateRequest(BaseModel):
 
 class WorkflowActionRequest(BaseModel):
     actor: str = "system"
+    provider: str = "template"
 
 
 class ReviewGateState(BaseModel):
@@ -51,3 +52,16 @@ class ProjectWorkflowResponse(BaseModel):
     status: str
     review_gates: list[ReviewGateState]
     transitions: list[ProjectTransitionState]
+
+
+class ProjectDetailResponse(BaseModel):
+    id: str
+    title: str
+    status: str
+    concept: str
+    review_gates: list[ReviewGateState]
+    transitions: list[ProjectTransitionState]
+    script: dict | None
+    shot_plan: dict | None
+    video: dict | None
+    export: dict | None

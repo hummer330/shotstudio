@@ -11,6 +11,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 import { createProjectDraft, getHealth, type ProjectDraft } from "./api";
+import { Pipeline } from "./Pipeline";
 
 const platforms = ["TikTok", "RedNote", "Facebook"];
 
@@ -190,23 +191,7 @@ export function App() {
           </aside>
         </div>
 
-        {draft ? (
-          <section className="draft-output">
-            <div>
-              <p className="eyebrow">Draft ready</p>
-              <h2>{draft.title}</h2>
-              <p>{draft.concept}</p>
-            </div>
-            <ul>
-              {draft.review_gates.map((gate) => (
-                <li key={gate}>
-                  <ShieldCheck aria-hidden="true" />
-                  {gate}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+        {draft ? <Pipeline projectId={draft.id} /> : null}
       </section>
     </main>
   );

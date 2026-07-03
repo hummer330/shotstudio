@@ -31,19 +31,117 @@ export async function getHealth(): Promise<HealthResponse> {
   return response.json();
 }
 
-export async function createProjectDraft(payload: CreateProjectRequest): Promise<ProjectDraft> {
-  const response = await fetch(`${API_BASE_URL}/projects/drafts`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
+export type ReviewGateState = {
+  name: string;
+  status: "pending" | "approved" | "rejected";
+  sequence: number;
+};
+
+export type TransitionState = {
+  from_status: string;
+  to_status: string;
+  trigger: string;
+  actor: string;
+};
+
+export type Scene = {
+  sequence: number;
+  beat: string;
+  caption: string;
+  visual_direction: string;
+  duration_seconds: number;
+};
+
+export type ScriptContent = {
+  hook: string;
+  cta: string;
+  scenes: Scene[];
+  captions: string[];
+  agent_trace?: { revisions: number; unresolved_issues: string[] };
+};
+
+export type ShotPlanContent = {
+  total_duration_seconds: number;
+  aspect_ratio: string;
+  shots: { sequence: number; beat: string; prompt: string; duration_seconds: number }[];
+};
+
+export type VideoInfo = {
+  video_uri: string;
+  duration_seconds: number;
+  aspect_ratio: string;
+  provider: string;
+};
+
+export type ExportContent = {
+  video: { uri: string; duration_seconds: number; aspect_ratio: string; provider: string };
+  captions: string[];
+  platforms: { platform: string; post_caption: string; hashtags: string[] }[];
+};
+
+export type ProjectDetail = {
+  id: string;
+  title: string;
+  status: string;
+  concept: string;
+  review_gates: ReviewGateState[];
+  transitions: TransitionState[];
+  script: ScriptContent | null;
+  shot_plan: ShotPlanContent | null;
+  video: VideoInfo | null;
+  export: ExportContent | null;
+};
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, init);
 
   if (!response.ok) {
-    throw new Error("Could not create project draft");
+    let detail = `Request failed (${response.status})`;
+    try {
+      const body = await response.json();
+      if (body.detail) detail = body.detail;
+    } catch {
+      // keep default detail
+    }
+    throw new Error(detail);
   }
 
   return response.json();
+}
+
+function postJson<T>(path: string, payload: unknown): Promise<T> {
+  return requestJson<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createProjectDraft(payload: CreateProjectRequest): Promise<ProjectDraft> {
+  return postJson("/projects/drafts", payload);
+}
+
+export function getProjectDetail(projectId: string): Promise<ProjectDetail> {
+  return requestJson(`/projects/${projectId}/detail`);
+}
+
+export function approveGate(projectId: string, gate: string): Promise<unknown> {
+  return postJson(`/projects/${projectId}/review-gates/approve`, { gate, actor: "web" });
+}
+
+export function generateScript(projectId: string, provider: "template" | "agent"): Promise<unknown> {
+  return postJson(`/projects/${projectId}/script/generate`, { actor: "web", provider });
+}
+
+export function generateShotPlan(projectId: string): Promise<unknown> {
+  return postJson(`/projects/${projectId}/shot-plan/generate`, { actor: "web" });
+}
+
+export function generateVideo(projectId: string): Promise<unknown> {
+  return postJson(`/projects/${projectId}/video/generate`, { actor: "web" });
+}
+
+export function exportProject(projectId: string): Promise<unknown> {
+  return postJson(`/projects/${projectId}/export`, { actor: "web" });
 }
 

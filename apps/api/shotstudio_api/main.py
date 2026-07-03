@@ -4,9 +4,11 @@ from sqlalchemy.orm import Session
 
 from shotstudio_api.config import get_settings
 from shotstudio_api.database import check_database, get_db
+from shotstudio_api.generation_service import get_script_provider
 from shotstudio_api.project_service import create_project_draft as create_project_draft_record
-from shotstudio_api.project_service import get_project_draft
+from shotstudio_api.project_service import get_project_detail, get_project_draft
 from shotstudio_api.project_service import project_to_workflow_response
+from shotstudio_api.schemas import ProjectDetailResponse
 from shotstudio_api.schemas import (
     ApproveGateRequest,
     CreateProjectDraftRequest,
@@ -69,6 +71,16 @@ def read_project(project_id: str, db: Session = Depends(get_db)) -> ProjectDraft
     return project
 
 
+@app.get("/projects/{project_id}/detail", response_model=ProjectDetailResponse)
+def read_project_detail(project_id: str, db: Session = Depends(get_db)) -> ProjectDetailResponse:
+    project = get_project_detail(db, project_id)
+
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    return project
+
+
 @app.post("/projects/{project_id}/review-gates/approve", response_model=ProjectWorkflowResponse)
 def approve_project_review_gate(
     project_id: str,
@@ -90,7 +102,8 @@ def generate_project_script(
     db: Session = Depends(get_db),
 ) -> ProjectWorkflowResponse:
     try:
-        project = generate_script_for_project(db, project_id, actor=payload.actor)
+        provider = get_script_provider(payload.provider)
+        project = generate_script_for_project(db, project_id, actor=payload.actor, provider=provider)
     except WorkflowError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
 
