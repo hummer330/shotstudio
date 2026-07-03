@@ -23,10 +23,18 @@ from shotstudio_api.generation_service import (
     generate_shot_plan_for_project,
 )
 from shotstudio_api.models import GenerationJobStatus, Project
-from shotstudio_api.project_service import create_project_draft, get_project_draft
+from shotstudio_api.project_service import (
+    create_project_draft,
+    get_project_draft,
+    regenerate_concept,
+)
 from shotstudio_api.schemas import CreateProjectDraftRequest
 from shotstudio_api.video_service import generate_video_for_project
-from shotstudio_api.workflow_service import WorkflowError, approve_review_gate
+from shotstudio_api.workflow_service import (
+    WorkflowError,
+    approve_review_gate,
+    reject_review_gate,
+)
 
 
 PROJECT_DRAFT_FEATURE = "project_draft_persistence"
@@ -36,6 +44,7 @@ SHOT_PLAN_GENERATION_FEATURE = "shot_plan_generation"
 VIDEO_GENERATION_FEATURE = "video_generation"
 AGENT_SCRIPT_GENERATION_FEATURE = "agent_script_generation"
 EXPORT_FEATURE = "project_export"
+GATE_REJECTION_FEATURE = "gate_rejection"
 
 
 def run_project_draft_eval(db: Session, case: EvalCase):
@@ -442,6 +451,132 @@ def evaluate_export(
         "blocked_duplicate_export": blocked_duplicate_export,
         "export": content,
     }
+
+
+def run_gate_rejection_eval(db: Session, case: EvalCase):
+    runner = EvalRunner(
+        feature=GATE_REJECTION_FEATURE,
+        evaluator=lambda eval_case: evaluate_gate_rejection(db, eval_case),
+    )
+    return runner.run(case)
+
+
+def evaluate_gate_rejection(
+    db: Session,
+    case: EvalCase,
+) -> tuple[list[AssertionResult], dict[str, Any]]:
+    payload = CreateProjectDraftRequest(**case.input)
+    created = create_project_draft(db, payload)
+
+    # Concept rejection rolls back to draft, then regeneration produces a new take.
+    rejected_concept = reject_review_gate(
+        db, created.id, "concept", actor="eval", reason="Hook is weak"
+    )
+    status_after_concept_reject = rejected_concept.status.value
+    regenerated = regenerate_concept(db, created.id, actor="eval")
+    status_after_regenerate = regenerated.status.value
+    selected_concepts = [concept for concept in regenerated.concepts if concept.is_selected]
+
+    # Script rejection rolls back to concept_approved for a regenerate loop.
+    approve_review_gate(db, created.id, "concept", actor="eval")
+    generate_script_for_project(db, created.id, actor="eval")
+    blocked_wrong_state_reject = capture_workflow_error(
+        lambda: reject_review_gate(db, created.id, "final_video", actor="eval")
+    )
+    rejected_script = reject_review_gate(
+        db, created.id, "script", actor="eval", reason="CTA missing"
+    )
+    status_after_script_reject = rejected_script.status.value
+    gate_states_after_script_reject = {
+        gate.sequence: gate.status.value for gate in rejected_script.review_gates
+    }
+    generate_script_for_project(db, created.id, actor="eval")
+    project = approve_review_gate(db, created.id, "script", actor="eval")
+
+    # Final-video rejection must allow regenerating the shot plan (and thus a
+    # different video), not just re-rendering the same plan.
+    generate_shot_plan_for_project(db, created.id, actor="eval")
+    project = generate_video_for_project(db, created.id, actor="eval")
+    first_video_uri = latest_video_uri(project)
+    reject_review_gate(db, created.id, "final_video", actor="eval", reason="Pacing wrong")
+    blocked_plan_regen = capture_workflow_error(
+        lambda: generate_shot_plan_for_project(db, created.id, actor="eval")
+    )
+    generate_video_for_project(db, created.id, actor="eval")
+    project = approve_review_gate(db, created.id, "final_video", actor="eval")
+    second_video_uri = latest_video_uri(project)
+
+    transitions = sorted(project.transitions, key=lambda transition: transition.created_at)
+    triggers = [transition.trigger for transition in transitions]
+    reject_metadata = next(
+        (
+            transition.metadata_
+            for transition in transitions
+            if transition.trigger == "reject_gate:script"
+        ),
+        {},
+    )
+
+    assertions = [
+        assert_equal("concept_reject_rolls_back_to_draft", status_after_concept_reject, "draft"),
+        assert_min_count("regenerated_concept_count", len(regenerated.concepts), 2),
+        assert_equal("one_concept_selected_after_regen", len(selected_concepts), 1),
+        assert_equal(
+            "regen_returns_to_concept_ready", status_after_regenerate, "concept_ready"
+        ),
+        assert_truthy("wrong_state_rejection_blocked", blocked_wrong_state_reject),
+        assert_equal(
+            "script_reject_rolls_back", status_after_script_reject, "concept_approved"
+        ),
+        assert_equal(
+            "script_reject_marks_script_gate_only",
+            (
+                gate_states_after_script_reject.get(1),
+                gate_states_after_script_reject.get(2),
+            ),
+            ("approved", "rejected"),
+        ),
+        assert_equal("rejection_reason_recorded", reject_metadata.get("reason"), "CTA missing"),
+        assert_truthy(
+            "reject_transitions_recorded",
+            "reject_gate:concept" in triggers
+            and "reject_gate:script" in triggers
+            and "reject_gate:final_video" in triggers,
+        ),
+        assert_min_count("two_scripts_after_regen_loop", len(project.scripts), 2),
+        assert_equal("shot_plan_regen_allowed_after_video_reject", blocked_plan_regen, None),
+        assert_min_count("two_shot_plans_after_video_reject", len(project.shot_plans), 2),
+        assert_equal(
+            "regenerated_video_differs",
+            bool(second_video_uri) and first_video_uri != second_video_uri,
+            True,
+        ),
+        assert_equal(
+            "final_status_after_full_loop", project.status.value, "approved_for_publish"
+        ),
+    ]
+
+    return assertions, {
+        "project_id": str(project.id),
+        "triggers": triggers,
+        "status_after_concept_reject": status_after_concept_reject,
+        "status_after_regenerate": status_after_regenerate,
+        "status_after_script_reject": status_after_script_reject,
+        "gate_states_after_script_reject": gate_states_after_script_reject,
+        "first_video_uri": first_video_uri,
+        "second_video_uri": second_video_uri,
+    }
+
+
+def latest_video_uri(project: Project) -> str | None:
+    jobs = [
+        job
+        for job in sorted(project.generation_jobs, key=lambda job: job.created_at)
+        if job.status == GenerationJobStatus.SUCCEEDED
+        and job.result_payload
+        and job.result_payload.get("video_uri")
+    ]
+    return jobs[-1].result_payload["video_uri"] if jobs else None
 
 
 def capture_workflow_error(action) -> str | None:

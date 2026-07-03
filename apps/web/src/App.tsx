@@ -1,25 +1,35 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BadgeCheck,
   CircleDollarSign,
   Clapperboard,
   Database,
   Film,
+  FolderOpen,
   Loader2,
+  RefreshCcw,
   Rocket,
   ShieldCheck,
   WandSparkles,
 } from "lucide-react";
-import { createProjectDraft, getHealth, type ProjectDraft } from "./api";
+import { createProjectDraft, getHealth, listProjects, type ProjectSummary } from "./api";
 import { Pipeline } from "./Pipeline";
 
 const platforms = ["TikTok", "RedNote", "Facebook"];
 
+const SELECTED_PROJECT_KEY = "shotstudio:selectedProjectId";
+
 export function App() {
   const [apiStatus, setApiStatus] = useState<"checking" | "online" | "offline">("checking");
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(["TikTok"]);
-  const [draft, setDraft] = useState<ProjectDraft | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(() =>
+    window.localStorage.getItem(SELECTED_PROJECT_KEY),
+  );
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+  const [projectError, setProjectError] = useState<string | null>(null);
   const [form, setForm] = useState({
     purpose: "Promote a new product with a short, caption-led video.",
     audience: "Busy social media viewers who decide in the first 3 seconds.",
@@ -32,6 +42,36 @@ export function App() {
       .then(() => setApiStatus("online"))
       .catch(() => setApiStatus("offline"));
   }, []);
+
+  const refreshProjects = useCallback(async () => {
+    setIsLoadingProjects(true);
+    setProjectError(null);
+    try {
+      const nextProjects = await listProjects();
+      setProjects(nextProjects);
+      setProjectsLoaded(true);
+      setSelectedProjectId((current) => {
+        if (current && nextProjects.some((project) => project.id === current)) return current;
+        const nextId = nextProjects[0]?.id ?? null;
+        if (nextId) {
+          window.localStorage.setItem(SELECTED_PROJECT_KEY, nextId);
+        } else {
+          window.localStorage.removeItem(SELECTED_PROJECT_KEY);
+        }
+        return nextId;
+      });
+    } catch (err) {
+      setProjectError((err as Error).message);
+    } finally {
+      setIsLoadingProjects(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (apiStatus === "online") {
+      refreshProjects();
+    }
+  }, [apiStatus, refreshProjects]);
 
   const workflow = useMemo(
     () => [
@@ -61,10 +101,16 @@ export function App() {
         ...form,
         platforms: selectedPlatforms,
       });
-      setDraft(nextDraft);
+      selectProject(nextDraft.id);
+      await refreshProjects();
     } finally {
       setIsCreating(false);
     }
+  }
+
+  function selectProject(projectId: string) {
+    window.localStorage.setItem(SELECTED_PROJECT_KEY, projectId);
+    setSelectedProjectId(projectId);
   }
 
   return (
@@ -154,7 +200,7 @@ export function App() {
                 <CircleDollarSign aria-hidden="true" />
                 <span>Cost ledger</span>
               </div>
-              <strong>planned</strong>
+              <strong>live</strong>
             </div>
             <div className="metric-row">
               <div>
@@ -169,6 +215,42 @@ export function App() {
                 <span>Publishing</span>
               </div>
               <strong>review gated</strong>
+            </div>
+
+            <div className="project-list">
+              <div className="project-list-header">
+                <div>
+                  <FolderOpen aria-hidden="true" />
+                  <span>Projects</span>
+                </div>
+                <button
+                  aria-label="Refresh projects"
+                  disabled={isLoadingProjects}
+                  onClick={refreshProjects}
+                  type="button"
+                >
+                  {isLoadingProjects ? <Loader2 className="spin" aria-hidden="true" /> : <RefreshCcw aria-hidden="true" />}
+                </button>
+              </div>
+              {projectError ? <p className="project-error">{projectError}</p> : null}
+              {projects.length > 0 ? (
+                <ul>
+                  {projects.map((project) => (
+                    <li key={project.id}>
+                      <button
+                        className={project.id === selectedProjectId ? "project-item project-item--active" : "project-item"}
+                        onClick={() => selectProject(project.id)}
+                        type="button"
+                      >
+                        <span>{project.title}</span>
+                        <strong>{project.status.split("_").join(" ")}</strong>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No saved projects yet.</p>
+              )}
             </div>
 
             <div className="timeline">
@@ -191,9 +273,14 @@ export function App() {
           </aside>
         </div>
 
-        {draft ? <Pipeline projectId={draft.id} /> : null}
+        {projectsLoaded && selectedProjectId ? (
+          <Pipeline
+            key={selectedProjectId}
+            onChanged={refreshProjects}
+            projectId={selectedProjectId}
+          />
+        ) : null}
       </section>
     </main>
   );
 }
-

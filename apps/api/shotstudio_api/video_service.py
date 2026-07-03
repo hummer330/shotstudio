@@ -15,6 +15,7 @@ from shotstudio_api.workflow_service import (
     WorkflowError,
     load_project_for_workflow,
     require_status,
+    reset_review_gate,
     transition_project,
 )
 
@@ -87,6 +88,7 @@ def generate_video_for_project(
 
     job.status = GenerationJobStatus.SUCCEEDED
     job.result_payload = result | {"model": provider.model}
+    reset_review_gate(project, "final_video")
     db.add(
         ProviderCostRecord(
             generation_job_id=job.id,

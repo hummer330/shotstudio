@@ -2,13 +2,16 @@ import { useCallback, useEffect, useState, type ReactElement } from "react";
 import {
   BadgeCheck,
   Bot,
+  CircleDollarSign,
   Clapperboard,
   Download,
   Film,
   ListVideo,
   Loader2,
+  RefreshCcw,
   ShieldCheck,
   WandSparkles,
+  XCircle,
 } from "lucide-react";
 import {
   approveGate,
@@ -17,6 +20,8 @@ import {
   generateShotPlan,
   generateVideo,
   getProjectDetail,
+  regenerateConcept,
+  rejectGate,
   type ProjectDetail,
 } from "./api";
 
@@ -40,13 +45,20 @@ const STATUS_ORDER = [
   "approved_for_publish",
 ];
 
-export function Pipeline({ projectId }: { projectId: string }) {
+export function Pipeline({
+  projectId,
+  onChanged,
+}: {
+  projectId: string;
+  onChanged?: () => void;
+}) {
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setDetail(await getProjectDetail(projectId));
+    setError(null);
   }, [projectId]);
 
   useEffect(() => {
@@ -57,8 +69,11 @@ export function Pipeline({ projectId }: { projectId: string }) {
     setBusy(label);
     setError(null);
     try {
-      await action();
-      await refresh();
+      const performed = await action();
+      if (performed !== SKIPPED) {
+        await refresh();
+        onChanged?.();
+      }
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -104,7 +119,7 @@ export function Pipeline({ projectId }: { projectId: string }) {
       <div className="pipeline-actions">
         {actions.map((action) => (
           <button
-            className={action.kind === "agent" ? "action-button action-button--agent" : "action-button"}
+            className={`action-button${action.kind ? ` action-button--${action.kind}` : ""}`}
             disabled={busy !== null}
             key={action.label}
             onClick={() => run(action.label, action.perform)}
@@ -182,6 +197,30 @@ export function Pipeline({ projectId }: { projectId: string }) {
           </article>
         ) : null}
 
+        <article className="artifact-card">
+          <h3>
+            <CircleDollarSign aria-hidden="true" /> Cost ledger
+          </h3>
+          <p className="artifact-strong">{formatUsd(detail.costs.total_estimated_usd)} estimated</p>
+          {detail.costs.records.length > 0 ? (
+            <ul className="cost-list">
+              {detail.costs.records.map((record, index) => (
+                <li key={`${record.provider}-${record.model}-${index}`}>
+                  <span>
+                    {record.provider} / {record.model}
+                  </span>
+                  <span>
+                    {record.units} {record.unit_name}
+                  </span>
+                  <strong>{formatUsd(record.actual_cost_usd ?? record.estimated_cost_usd)}</strong>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No provider spend recorded yet.</p>
+          )}
+        </article>
+
         {detail.export ? (
           <article className="artifact-card artifact-card--wide">
             <h3>
@@ -203,7 +242,7 @@ export function Pipeline({ projectId }: { projectId: string }) {
 type PipelineAction = {
   label: string;
   icon: ReactElement;
-  kind?: "agent";
+  kind?: "agent" | "danger" | "secondary";
   perform: () => Promise<unknown>;
 };
 
@@ -211,6 +250,15 @@ function buildActions(detail: ProjectDetail): PipelineAction[] {
   const id = detail.id;
 
   switch (detail.status) {
+    case "draft":
+      return [
+        {
+          label: "Regenerate concept",
+          icon: <RefreshCcw aria-hidden="true" />,
+          kind: "secondary",
+          perform: () => regenerateConcept(id),
+        },
+      ];
     case "concept_ready":
       return [
         {
@@ -218,6 +266,7 @@ function buildActions(detail: ProjectDetail): PipelineAction[] {
           icon: <ShieldCheck aria-hidden="true" />,
           perform: () => approveGate(id, "concept"),
         },
+        rejectAction(id, "concept", "Reject concept"),
       ];
     case "concept_approved":
       return [
@@ -240,6 +289,7 @@ function buildActions(detail: ProjectDetail): PipelineAction[] {
           icon: <ShieldCheck aria-hidden="true" />,
           perform: () => approveGate(id, "script"),
         },
+        rejectAction(id, "script", "Reject script"),
       ];
     case "script_approved":
       return detail.shot_plan
@@ -248,6 +298,11 @@ function buildActions(detail: ProjectDetail): PipelineAction[] {
               label: "Generate video (mock)",
               icon: <Clapperboard aria-hidden="true" />,
               perform: () => generateVideo(id),
+            },
+            {
+              label: "Regenerate shot plan",
+              icon: <ListVideo aria-hidden="true" />,
+              perform: () => generateShotPlan(id),
             },
           ]
         : [
@@ -264,6 +319,7 @@ function buildActions(detail: ProjectDetail): PipelineAction[] {
           icon: <ShieldCheck aria-hidden="true" />,
           perform: () => approveGate(id, "final_video"),
         },
+        rejectAction(id, "final_video", "Reject final video"),
       ];
     case "approved_for_publish":
       return detail.export
@@ -278,4 +334,30 @@ function buildActions(detail: ProjectDetail): PipelineAction[] {
     default:
       return [];
   }
+}
+
+export const SKIPPED = Symbol("action-skipped");
+
+function rejectAction(projectId: string, gate: string, label: string): PipelineAction {
+  return {
+    label,
+    icon: <XCircle aria-hidden="true" />,
+    kind: "danger",
+    perform: () => {
+      const reason = window.prompt("Reason for rejection?", "");
+      if (reason === null) return Promise.resolve(SKIPPED);
+      return rejectGate(projectId, gate, reason);
+    },
+  };
+}
+
+const usdFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
+
+function formatUsd(value: number): string {
+  return usdFormatter.format(value);
 }

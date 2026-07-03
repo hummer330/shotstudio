@@ -9,13 +9,16 @@ from shotstudio_api.models import (
     GenerationJobStatus,
     Project,
     ProjectStatus,
+    ReviewGateStatus,
     Script,
     ShotPlan,
 )
 from shotstudio_api.workflow_service import (
     WorkflowError,
+    find_gate,
     load_project_for_workflow,
     require_status,
+    reset_review_gate,
     transition_project,
 )
 
@@ -144,6 +147,7 @@ def generate_script_for_project(
     script = Script(project_id=project.id, content=script_content)
     db.add(script)
     db.flush()
+    reset_review_gate(project, "script")
 
     job.status = GenerationJobStatus.SUCCEEDED
     job.result_payload = {"script_id": str(script.id), "model": provider.model}
@@ -220,10 +224,22 @@ def generate_shot_plan_for_project(
     project = load_project_for_workflow(db, project_id)
     require_status(project, ProjectStatus.SCRIPT_APPROVED, "generate shot plan")
 
-    if project.shot_plans:
-        raise WorkflowError(f"Project already has a shot plan: {project.id}")
-
     script = select_latest_script(project)
+    latest_plan = (
+        sorted(project.shot_plans, key=lambda plan: plan.created_at)[-1]
+        if project.shot_plans
+        else None
+    )
+    if latest_plan is not None:
+        # A plan can be redone after the final video was rejected, or when a
+        # newer script superseded it; otherwise block accidental duplicates.
+        final_gate = find_gate(project, "final_video")
+        video_was_rejected = (
+            final_gate is not None and final_gate.status == ReviewGateStatus.REJECTED
+        )
+        plan_is_current = latest_plan.created_at >= script.created_at
+        if plan_is_current and not video_was_rejected:
+            raise WorkflowError(f"Project already has a shot plan: {project.id}")
     job = GenerationJob(
         project_id=project.id,
         provider=provider.name,

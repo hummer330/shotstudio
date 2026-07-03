@@ -1,0 +1,12 @@
+{
+  "id": "gate_rejection",
+  "description": "Verify gate rejection rolls projects back, records the reason, and supports regenerate-then-approve loops.",
+  "input": {
+    "purpose": "Show creators they can reject weak concepts and scripts and get a fresh take.",
+    "audience": "Creators who refuse to publish first drafts.",
+    "offer": "ShotStudio review loop",
+    "platforms": ["TikTok"],
+    "tone": "confident, exacting"
+  },
+  "expectations": {}
+}

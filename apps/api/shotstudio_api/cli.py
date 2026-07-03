@@ -14,6 +14,7 @@ from shotstudio_api.database import SessionLocal  # noqa: E402
 from shotstudio_api.eval_service import (  # noqa: E402
     AGENT_SCRIPT_GENERATION_FEATURE,
     EXPORT_FEATURE,
+    GATE_REJECTION_FEATURE,
     PROJECT_DRAFT_FEATURE,
     REVIEW_GATE_TRANSITIONS_FEATURE,
     SCRIPT_GENERATION_FEATURE,
@@ -22,6 +23,7 @@ from shotstudio_api.eval_service import (  # noqa: E402
     run_project_draft_eval,
     run_review_gate_transition_eval,
     run_export_eval,
+    run_gate_rejection_eval,
     run_script_generation_eval,
     run_shot_plan_eval,
     run_video_generation_eval,
@@ -40,7 +42,11 @@ from shotstudio_api.project_service import (  # noqa: E402
     project_to_workflow_response,
 )
 from shotstudio_api.schemas import CreateProjectDraftRequest  # noqa: E402
-from shotstudio_api.workflow_service import WorkflowError, approve_review_gate  # noqa: E402
+from shotstudio_api.workflow_service import (  # noqa: E402
+    WorkflowError,
+    approve_review_gate,
+    reject_review_gate,
+)
 
 
 def main() -> int:
@@ -55,6 +61,8 @@ def main() -> int:
         return inspect_project_command(args.project_id)
     if args.command == "approve-gate":
         return approve_gate_command(args.project_id, args.gate, args.actor)
+    if args.command == "reject-gate":
+        return reject_gate_command(args.project_id, args.gate, args.actor, args.reason)
     if args.command == "generate-script":
         return generate_script_command(args.project_id, args.actor, args.provider)
     if args.command == "generate-shot-plan":
@@ -75,6 +83,8 @@ def main() -> int:
         return eval_report_command(run_video_generation_eval, args.fixture, args.output_dir)
     if args.command == "eval-export":
         return eval_report_command(run_export_eval, args.fixture, args.output_dir)
+    if args.command == "eval-gate-rejection":
+        return eval_report_command(run_gate_rejection_eval, args.fixture, args.output_dir)
 
     parser.print_help()
     return 1
@@ -105,6 +115,15 @@ def build_parser() -> argparse.ArgumentParser:
     approve_parser.add_argument("project_id")
     approve_parser.add_argument("gate")
     approve_parser.add_argument("--actor", default="cli")
+
+    reject_parser = subparsers.add_parser(
+        "reject-gate",
+        help="Reject a review gate and roll the project back for regeneration.",
+    )
+    reject_parser.add_argument("project_id")
+    reject_parser.add_argument("gate")
+    reject_parser.add_argument("--actor", default="cli")
+    reject_parser.add_argument("--reason", default="")
 
     generate_script_parser = subparsers.add_parser(
         "generate-script",
@@ -182,6 +201,13 @@ def build_parser() -> argparse.ArgumentParser:
     export_eval_parser.add_argument("fixture")
     export_eval_parser.add_argument("--output-dir", default=None)
 
+    rejection_eval_parser = subparsers.add_parser(
+        "eval-gate-rejection",
+        help="Run deterministic checks for gate rejection and regeneration loops.",
+    )
+    rejection_eval_parser.add_argument("fixture")
+    rejection_eval_parser.add_argument("--output-dir", default=None)
+
     return parser
 
 
@@ -195,6 +221,7 @@ def flags_command() -> int:
             VIDEO_GENERATION_FEATURE: True,
             AGENT_SCRIPT_GENERATION_FEATURE: False,
             EXPORT_FEATURE: True,
+            GATE_REJECTION_FEATURE: True,
         }
     )
     print(
@@ -227,6 +254,10 @@ def flags_command() -> int:
                 EXPORT_FEATURE: registry.describe(
                     EXPORT_FEATURE,
                     "Export platform-ready captions, hashtags, and video metadata.",
+                ).__dict__,
+                GATE_REJECTION_FEATURE: registry.describe(
+                    GATE_REJECTION_FEATURE,
+                    "Reject review gates and roll projects back for regeneration.",
                 ).__dict__,
             },
             indent=2,
@@ -263,6 +294,19 @@ def approve_gate_command(project_id: str, gate: str, actor: str) -> int:
     with SessionLocal() as db:
         try:
             project = approve_review_gate(db, project_id, gate, actor=actor)
+        except WorkflowError as error:
+            print(json.dumps({"error": str(error), "project_id": project_id, "gate": gate}, indent=2))
+            return 1
+
+        print(project_to_workflow_response(project).model_dump_json(indent=2))
+
+    return 0
+
+
+def reject_gate_command(project_id: str, gate: str, actor: str, reason: str) -> int:
+    with SessionLocal() as db:
+        try:
+            project = reject_review_gate(db, project_id, gate, actor=actor, reason=reason)
         except WorkflowError as error:
             print(json.dumps({"error": str(error), "project_id": project_id, "gate": gate}, indent=2))
             return 1

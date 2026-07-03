@@ -10,10 +10,22 @@ class WorkflowError(ValueError):
     pass
 
 
+class ProjectNotFoundError(WorkflowError):
+    pass
+
+
 GATE_TRANSITIONS = {
     "concept": (ProjectStatus.CONCEPT_READY, ProjectStatus.CONCEPT_APPROVED),
     "script": (ProjectStatus.SCRIPT_READY, ProjectStatus.SCRIPT_APPROVED),
     "final_video": (ProjectStatus.VIDEO_READY, ProjectStatus.APPROVED_FOR_PUBLISH),
+}
+
+# Rejection rolls the project back to the status where the rejected artifact
+# can be regenerated.
+GATE_REJECTIONS = {
+    "concept": (ProjectStatus.CONCEPT_READY, ProjectStatus.DRAFT),
+    "script": (ProjectStatus.SCRIPT_READY, ProjectStatus.CONCEPT_APPROVED),
+    "final_video": (ProjectStatus.VIDEO_READY, ProjectStatus.SCRIPT_APPROVED),
 }
 
 
@@ -53,12 +65,64 @@ def approve_review_gate(
     return load_project_for_workflow(db, str(project.id))
 
 
+def reject_review_gate(
+    db: Session,
+    project_id: str,
+    gate: str,
+    actor: str = "system",
+    reason: str = "",
+) -> Project:
+    normalized_gate = normalize_gate(gate)
+    if normalized_gate not in GATE_REJECTIONS:
+        raise WorkflowError(f"Gate cannot be rejected: {normalized_gate}")
+    expected_status, rollback_status = GATE_REJECTIONS[normalized_gate]
+    project = load_project_for_workflow(db, project_id)
+
+    if project.status != expected_status:
+        raise WorkflowError(
+            f"Cannot reject {normalized_gate} gate when project is {project.status.value}; "
+            f"expected {expected_status.value}."
+        )
+
+    review_gate = find_gate(project, normalized_gate)
+    if review_gate is None:
+        raise WorkflowError(f"Review gate not found: {normalized_gate}")
+
+    review_gate.status = ReviewGateStatus.REJECTED
+    review_gate.reviewed_at = datetime.now(timezone.utc)
+    transition_project(
+        db,
+        project,
+        to_status=rollback_status,
+        trigger=f"reject_gate:{normalized_gate}",
+        actor=actor,
+        metadata={
+            "gate": normalized_gate,
+            "review_gate_id": str(review_gate.id),
+            "reason": reason,
+        },
+    )
+
+    db.commit()
+    db.refresh(project)
+    return load_project_for_workflow(db, str(project.id))
+
+
 def require_status(project: Project, required_status: ProjectStatus, action: str) -> None:
     if project.status != required_status:
         raise WorkflowError(
             f"Cannot {action} while project is {project.status.value}; "
             f"expected {required_status.value}."
         )
+
+
+def reset_review_gate(project: Project, gate: str) -> None:
+    review_gate = find_gate(project, normalize_gate(gate))
+    if review_gate is None:
+        raise WorkflowError(f"Review gate not found: {gate}")
+
+    review_gate.status = ReviewGateStatus.PENDING
+    review_gate.reviewed_at = None
 
 
 def transition_project(
@@ -97,7 +161,7 @@ def load_project_for_workflow(db: Session, project_id: str) -> Project:
     )
 
     if project is None:
-        raise WorkflowError(f"Project not found: {project_id}")
+        raise ProjectNotFoundError(f"Project not found: {project_id}")
 
     return project
 
@@ -118,13 +182,17 @@ def normalize_gate(gate: str) -> str:
     return normalized
 
 
+# Gate identity is positional: gates are created in this fixed order.
+GATE_SEQUENCES = {
+    "concept": 1,
+    "script": 2,
+    "final_video": 3,
+}
+
+
 def find_gate(project: Project, normalized_gate: str):
-    if normalized_gate == "concept":
-        match = "concept"
-    elif normalized_gate == "script":
-        match = "script"
-    else:
-        match = "final video"
+    sequence = GATE_SEQUENCES.get(normalized_gate)
+    if sequence is None:
+        return None
 
-    return next((gate for gate in project.review_gates if match in gate.name.lower()), None)
-
+    return next((gate for gate in project.review_gates if gate.sequence == sequence), None)

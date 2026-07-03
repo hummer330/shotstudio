@@ -278,6 +278,109 @@ input:focus {
   padding-top: 10px;
 }
 
+.project-list {
+  display: grid;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid oklch(88% 0.018 96);
+}
+
+.project-list-header,
+.project-list-header div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.project-list-header {
+  justify-content: space-between;
+  color: oklch(32% 0.035 250);
+  font-weight: 750;
+}
+
+.project-list-header svg {
+  width: 18px;
+  height: 18px;
+  color: oklch(47% 0.12 168);
+}
+
+.project-list-header button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid oklch(82% 0.026 96);
+  border-radius: 8px;
+  background: oklch(97% 0.008 96);
+  color: oklch(38% 0.045 250);
+}
+
+.project-list-header button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.project-list ul {
+  display: grid;
+  gap: 8px;
+  max-height: min(340px, 38vh);
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.project-list ul::-webkit-scrollbar {
+  width: 8px;
+}
+
+.project-list ul::-webkit-scrollbar-track {
+  background: oklch(94% 0.01 96);
+  border-radius: 999px;
+}
+
+.project-list ul::-webkit-scrollbar-thumb {
+  background: oklch(72% 0.035 168);
+  border-radius: 999px;
+}
+
+.project-item {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  border: 1px solid oklch(86% 0.018 96);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: oklch(98% 0.006 96);
+  color: oklch(29% 0.035 250);
+  text-align: left;
+}
+
+.project-item span {
+  overflow: hidden;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-item strong {
+  color: oklch(46% 0.08 168);
+  font-size: 0.75rem;
+  text-transform: capitalize;
+}
+
+.project-item--active {
+  border-color: oklch(50% 0.11 168);
+  background: oklch(93% 0.035 168);
+}
+
+.project-error {
+  margin: 0;
+  color: oklch(45% 0.15 25);
+  font-size: 0.84rem;
+}
+
 .timeline-item {
   display: grid;
   grid-template-columns: 40px 1fr;
@@ -450,6 +553,16 @@ input:focus {
   border-color: oklch(75% 0.08 290);
 }
 
+.action-button--danger {
+  background: oklch(50% 0.14 28);
+  border-color: oklch(76% 0.08 28);
+}
+
+.action-button--secondary {
+  background: oklch(38% 0.04 250);
+  border-color: oklch(76% 0.03 250);
+}
+
 .pipeline-done {
   margin: 0;
   color: oklch(45% 0.06 152);
@@ -536,6 +649,42 @@ input:focus {
 
 .scene-duration {
   color: oklch(60% 0.02 250);
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cost-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px dashed oklch(90% 0.02 82);
+  font-size: 0.82rem;
+}
+
+.cost-list span:first-child {
+  overflow: hidden;
+  color: oklch(31% 0.035 250);
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cost-list span:nth-child(2) {
+  color: oklch(55% 0.025 250);
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-list strong {
+  color: oklch(42% 0.08 168);
   font-variant-numeric: tabular-nums;
 }
 

@@ -6,9 +6,14 @@ from shotstudio_api.config import get_settings
 from shotstudio_api.database import check_database, get_db
 from shotstudio_api.generation_service import get_script_provider
 from shotstudio_api.project_service import create_project_draft as create_project_draft_record
-from shotstudio_api.project_service import get_project_detail, get_project_draft
-from shotstudio_api.project_service import project_to_workflow_response
-from shotstudio_api.schemas import ProjectDetailResponse
+from shotstudio_api.project_service import (
+    get_project_detail,
+    get_project_draft,
+    list_projects,
+    project_to_workflow_response,
+    regenerate_concept,
+)
+from shotstudio_api.schemas import ProjectDetailResponse, ProjectSummary, RejectGateRequest
 from shotstudio_api.schemas import (
     ApproveGateRequest,
     CreateProjectDraftRequest,
@@ -23,7 +28,17 @@ from shotstudio_api.generation_service import (
 from shotstudio_api.export_service import export_project as export_project_record
 from shotstudio_api.schemas import WorkflowActionRequest
 from shotstudio_api.video_service import generate_video_for_project
-from shotstudio_api.workflow_service import WorkflowError, approve_review_gate
+from shotstudio_api.workflow_service import (
+    ProjectNotFoundError,
+    WorkflowError,
+    approve_review_gate,
+    reject_review_gate,
+)
+
+
+def workflow_http_exception(error: WorkflowError) -> HTTPException:
+    status_code = 404 if isinstance(error, ProjectNotFoundError) else 409
+    return HTTPException(status_code=status_code, detail=str(error))
 
 settings = get_settings()
 
@@ -61,6 +76,11 @@ def create_project_draft(
     return create_project_draft_record(db, payload)
 
 
+@app.get("/projects", response_model=list[ProjectSummary])
+def read_projects(db: Session = Depends(get_db)) -> list[ProjectSummary]:
+    return list_projects(db)
+
+
 @app.get("/projects/{project_id}", response_model=ProjectDraftResponse)
 def read_project(project_id: str, db: Session = Depends(get_db)) -> ProjectDraftResponse:
     project = get_project_draft(db, project_id)
@@ -90,7 +110,37 @@ def approve_project_review_gate(
     try:
         project = approve_review_gate(db, project_id, payload.gate, actor=payload.actor)
     except WorkflowError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+        raise workflow_http_exception(error) from error
+
+    return project_to_workflow_response(project)
+
+
+@app.post("/projects/{project_id}/review-gates/reject", response_model=ProjectWorkflowResponse)
+def reject_project_review_gate(
+    project_id: str,
+    payload: RejectGateRequest,
+    db: Session = Depends(get_db),
+) -> ProjectWorkflowResponse:
+    try:
+        project = reject_review_gate(
+            db, project_id, payload.gate, actor=payload.actor, reason=payload.reason
+        )
+    except WorkflowError as error:
+        raise workflow_http_exception(error) from error
+
+    return project_to_workflow_response(project)
+
+
+@app.post("/projects/{project_id}/concept/regenerate", response_model=ProjectWorkflowResponse)
+def regenerate_project_concept(
+    project_id: str,
+    payload: WorkflowActionRequest,
+    db: Session = Depends(get_db),
+) -> ProjectWorkflowResponse:
+    try:
+        project = regenerate_concept(db, project_id, actor=payload.actor)
+    except WorkflowError as error:
+        raise workflow_http_exception(error) from error
 
     return project_to_workflow_response(project)
 
@@ -105,7 +155,7 @@ def generate_project_script(
         provider = get_script_provider(payload.provider)
         project = generate_script_for_project(db, project_id, actor=payload.actor, provider=provider)
     except WorkflowError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+        raise workflow_http_exception(error) from error
 
     return project_to_workflow_response(project)
 
@@ -119,7 +169,7 @@ def generate_project_shot_plan(
     try:
         project = generate_shot_plan_for_project(db, project_id, actor=payload.actor)
     except WorkflowError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+        raise workflow_http_exception(error) from error
 
     return project_to_workflow_response(project)
 
@@ -133,7 +183,7 @@ def generate_project_video(
     try:
         project = generate_video_for_project(db, project_id, actor=payload.actor)
     except WorkflowError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+        raise workflow_http_exception(error) from error
 
     return project_to_workflow_response(project)
 
@@ -147,7 +197,7 @@ def export_project(
     try:
         project = export_project_record(db, project_id, actor=payload.actor)
     except WorkflowError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+        raise workflow_http_exception(error) from error
 
     latest_export = sorted(project.exports, key=lambda export: export.created_at)[-1]
     return latest_export.content

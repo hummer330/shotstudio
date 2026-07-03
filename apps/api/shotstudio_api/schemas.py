@@ -28,6 +28,12 @@ class ApproveGateRequest(BaseModel):
     actor: str = "system"
 
 
+class RejectGateRequest(BaseModel):
+    gate: str = Field(min_length=3)
+    actor: str = "system"
+    reason: str = ""
+
+
 class WorkflowActionRequest(BaseModel):
     actor: str = "system"
     provider: str = "template"
@@ -54,6 +60,20 @@ class ProjectWorkflowResponse(BaseModel):
     transitions: list[ProjectTransitionState]
 
 
+class CostRecordState(BaseModel):
+    provider: str
+    model: str
+    units: int
+    unit_name: str
+    estimated_cost_usd: float
+    actual_cost_usd: float | None
+
+
+class ProjectCosts(BaseModel):
+    total_estimated_usd: float
+    records: list[CostRecordState]
+
+
 class ProjectDetailResponse(BaseModel):
     id: str
     title: str
@@ -65,3 +85,11 @@ class ProjectDetailResponse(BaseModel):
     shot_plan: dict | None
     video: dict | None
     export: dict | None
+    costs: ProjectCosts
+
+
+class ProjectSummary(BaseModel):
+    id: str
+    title: str
+    status: str
+    created_at: str

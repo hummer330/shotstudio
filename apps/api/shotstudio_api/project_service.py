@@ -3,18 +3,30 @@ from sqlalchemy.orm import Session, selectinload
 from shotstudio_api.models import (
     Brief,
     Concept,
+    GenerationJob,
     GenerationJobStatus,
     Project,
     ProjectStatus,
     ReviewGate,
+    ReviewGateStatus,
 )
 from shotstudio_api.schemas import (
+    CostRecordState,
     CreateProjectDraftRequest,
+    ProjectCosts,
     ProjectDetailResponse,
     ProjectDraftResponse,
+    ProjectSummary,
     ProjectTransitionState,
     ProjectWorkflowResponse,
     ReviewGateState,
+)
+from shotstudio_api.workflow_service import (
+    find_gate,
+    load_project_for_workflow,
+    require_status,
+    reset_review_gate,
+    transition_project,
 )
 
 
@@ -25,7 +37,8 @@ REVIEW_GATES = [
 ]
 
 
-def build_initial_concept(payload: CreateProjectDraftRequest) -> str:
+def build_initial_concept(payload: CreateProjectDraftRequest | Brief) -> str:
+    """Template concept from anything exposing purpose/audience/tone/platforms."""
     platform_list = ", ".join(payload.platforms)
     audience = as_sentence_fragment(payload.audience)
     purpose = as_sentence_fragment(payload.purpose)
@@ -42,8 +55,19 @@ def as_sentence_fragment(value: str) -> str:
     return value.strip().rstrip(".!?")
 
 
+def truncate_at_word(value: str, limit: int) -> str:
+    value = value.strip()
+    if len(value) <= limit:
+        return value
+
+    cut = value[:limit]
+    if " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(",;:")
+
+
 def create_project_draft(db: Session, payload: CreateProjectDraftRequest) -> ProjectDraftResponse:
-    title = f"{payload.offer[:48].strip()} shot"
+    title = f"{truncate_at_word(payload.offer, 48)} shot"
     concept_body = build_initial_concept(payload)
 
     project = Project(title=title, status=ProjectStatus.CONCEPT_READY)
@@ -70,6 +94,37 @@ def create_project_draft(db: Session, payload: CreateProjectDraftRequest) -> Pro
     db.refresh(project)
 
     return project_to_draft_response(project)
+
+
+def regenerate_concept(db: Session, project_id: str, actor: str = "system") -> Project:
+    project = load_project_for_workflow(db, project_id)
+    require_status(project, ProjectStatus.DRAFT, "regenerate concept")
+
+    for concept in project.concepts:
+        concept.is_selected = False
+
+    attempt = len(project.concepts) + 1
+    project.concepts.append(
+        Concept(
+            title=f"Recommended direction (take {attempt})",
+            body=build_initial_concept(project.brief),
+            is_selected=True,
+        )
+    )
+    reset_review_gate(project, "concept")
+
+    transition_project(
+        db,
+        project,
+        to_status=ProjectStatus.CONCEPT_READY,
+        trigger="regenerate_concept",
+        actor=actor,
+        metadata={"attempt": attempt},
+    )
+
+    db.commit()
+    db.refresh(project)
+    return load_project_for_workflow(db, str(project.id))
 
 
 def get_project_draft(db: Session, project_id: str) -> ProjectDraftResponse | None:
@@ -109,7 +164,7 @@ def get_project_detail(db: Session, project_id: str) -> ProjectDetailResponse | 
             selectinload(Project.transitions),
             selectinload(Project.scripts),
             selectinload(Project.shot_plans),
-            selectinload(Project.generation_jobs),
+            selectinload(Project.generation_jobs).selectinload(GenerationJob.cost_records),
             selectinload(Project.exports),
         )
         .filter(Project.id == project_id)
@@ -124,7 +179,14 @@ def get_project_detail(db: Session, project_id: str) -> ProjectDetailResponse | 
         (concept for concept in project.concepts if concept.is_selected),
         project.concepts[0] if project.concepts else None,
     )
-    latest_script = latest_by_created(project.scripts)
+    # A rejected artifact is no longer current — hide it until regenerated
+    # (regeneration resets the gate back to pending).
+    script_gate = find_gate(project, "script")
+    final_gate = find_gate(project, "final_video")
+    script_rejected = script_gate is not None and script_gate.status == ReviewGateStatus.REJECTED
+    video_rejected = final_gate is not None and final_gate.status == ReviewGateStatus.REJECTED
+
+    latest_script = None if script_rejected else latest_by_created(project.scripts)
     latest_shot_plan = latest_by_created(project.shot_plans)
     latest_export = latest_by_created(project.exports)
     video_jobs = [
@@ -134,7 +196,27 @@ def get_project_detail(db: Session, project_id: str) -> ProjectDetailResponse | 
         and job.result_payload
         and job.result_payload.get("video_uri")
     ]
-    latest_video_job = latest_by_created(video_jobs)
+    latest_video_job = None if video_rejected else latest_by_created(video_jobs)
+    cost_records = sorted(
+        (record for job in project.generation_jobs for record in job.cost_records),
+        key=lambda record: record.created_at,
+    )
+    costs = ProjectCosts(
+        total_estimated_usd=float(sum(record.estimated_cost_usd for record in cost_records)),
+        records=[
+            CostRecordState(
+                provider=record.provider,
+                model=record.model,
+                units=record.units,
+                unit_name=record.unit_name,
+                estimated_cost_usd=float(record.estimated_cost_usd),
+                actual_cost_usd=(
+                    float(record.actual_cost_usd) if record.actual_cost_usd is not None else None
+                ),
+            )
+            for record in cost_records
+        ],
+    )
 
     return ProjectDetailResponse(
         id=workflow.id,
@@ -151,7 +233,23 @@ def get_project_detail(db: Session, project_id: str) -> ProjectDetailResponse | 
             else None
         ),
         export=latest_export.content if latest_export else None,
+        costs=costs,
     )
+
+
+def list_projects(db: Session, limit: int = 50) -> list[ProjectSummary]:
+    projects = (
+        db.query(Project).order_by(Project.created_at.desc()).limit(limit).all()
+    )
+    return [
+        ProjectSummary(
+            id=str(project.id),
+            title=project.title,
+            status=project.status.value,
+            created_at=project.created_at.isoformat(),
+        )
+        for project in projects
+    ]
 
 
 def latest_by_created(items):
