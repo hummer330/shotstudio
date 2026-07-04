@@ -295,9 +295,21 @@ function buildActions(detail: ProjectDetail): PipelineAction[] {
       return detail.shot_plan
         ? [
             {
-              label: "Generate video (mock)",
+              label: "Generate video (mock, free)",
               icon: <Clapperboard aria-hidden="true" />,
-              perform: () => generateVideo(id),
+              perform: () => generateVideo(id, "mock"),
+            },
+            {
+              label: "Real draft video (fal Wan 2.5, ~$0.50 — costs money)",
+              icon: <Clapperboard aria-hidden="true" />,
+              kind: "agent",
+              perform: () => generateVideo(id, "fal", "draft"),
+            },
+            {
+              label: "Real final video (fal Kling 2.5, ~$0.70 — costs money)",
+              icon: <Clapperboard aria-hidden="true" />,
+              kind: "agent",
+              perform: () => generateVideo(id, "fal", "final"),
             },
             {
               label: "Regenerate shot plan",

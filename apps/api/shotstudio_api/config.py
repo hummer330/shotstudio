@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +11,12 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = Field(default=None, repr=False)
     agent_writer_model: str = "claude-opus-4-8"
     agent_critic_model: str = "claude-opus-4-8"
+    # fal's conventional env var is FAL_KEY; accept both spellings.
+    fal_api_key: str | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("fal_key", "fal_api_key"),
+    )
     runway_api_key: str | None = Field(default=None, repr=False)
     google_ai_api_key: str | None = Field(default=None, repr=False)
     tiktok_client_key: str | None = Field(default=None, repr=False)

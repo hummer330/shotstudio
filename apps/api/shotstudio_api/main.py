@@ -27,7 +27,7 @@ from shotstudio_api.generation_service import (
 )
 from shotstudio_api.export_service import export_project as export_project_record
 from shotstudio_api.schemas import WorkflowActionRequest
-from shotstudio_api.video_service import generate_video_for_project
+from shotstudio_api.video_service import generate_video_for_project, get_video_provider
 from shotstudio_api.workflow_service import (
     ProjectNotFoundError,
     WorkflowError,
@@ -181,7 +181,9 @@ def generate_project_video(
     db: Session = Depends(get_db),
 ) -> ProjectWorkflowResponse:
     try:
-        project = generate_video_for_project(db, project_id, actor=payload.actor)
+        provider_name = "mock" if payload.provider == "template" else payload.provider
+        provider = get_video_provider(provider_name, purpose=payload.purpose)
+        project = generate_video_for_project(db, project_id, actor=payload.actor, provider=provider)
     except WorkflowError as error:
         raise workflow_http_exception(error) from error
 

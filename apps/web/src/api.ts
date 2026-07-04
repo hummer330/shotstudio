@@ -171,8 +171,12 @@ export function generateShotPlan(projectId: string): Promise<unknown> {
   return postJson(`/projects/${projectId}/shot-plan/generate`, { actor: "web" });
 }
 
-export function generateVideo(projectId: string): Promise<unknown> {
-  return postJson(`/projects/${projectId}/video/generate`, { actor: "web" });
+export function generateVideo(
+  projectId: string,
+  provider: "mock" | "fal" = "mock",
+  purpose: "draft" | "final" | "hero" = "final",
+): Promise<unknown> {
+  return postJson(`/projects/${projectId}/video/generate`, { actor: "web", provider, purpose });
 }
 
 export function exportProject(projectId: string): Promise<unknown> {

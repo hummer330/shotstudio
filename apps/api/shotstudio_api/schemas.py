@@ -37,6 +37,7 @@ class RejectGateRequest(BaseModel):
 class WorkflowActionRequest(BaseModel):
     actor: str = "system"
     provider: str = "template"
+    purpose: str = "final"
 
 
 class ReviewGateState(BaseModel):

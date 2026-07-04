@@ -88,7 +88,18 @@ Video providers implement the `VideoProvider` interface in
 `apps/api/shotstudio_api/video_service.py`. The deterministic
 `MockVideoProvider` is the default; every video generation must record a
 `GenerationJob` and a `ProviderCostRecord` with estimated cost so the cost
-ledger stays accurate when real providers (Runway first) are added.
+ledger stays accurate.
+
+Real video generation goes through **fal.ai**
+(`apps/api/shotstudio_api/fal_video.py`), routed by purpose: draft = Wan 2.5,
+final = Kling 2.5 Turbo Pro, hero = Veo 3. It requires `FAL_KEY`, costs real
+money per generation, and must never become the default provider:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+FAL_KEY=... python -m shotstudio_api.cli generate-video <project-id> --provider fal --purpose draft
+```
 
 Do not hide important state in the frontend. Persist artifacts and workflow state in Postgres so other agents can inspect and continue work.
 

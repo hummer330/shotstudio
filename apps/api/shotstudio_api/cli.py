@@ -29,6 +29,7 @@ from shotstudio_api.eval_service import (  # noqa: E402
     run_video_generation_eval,
 )
 from shotstudio_api.export_service import export_project  # noqa: E402
+from shotstudio_api.video_service import get_video_provider  # noqa: E402
 from shotstudio_api.generation_service import (  # noqa: E402
     generate_script_for_project,
     generate_shot_plan_for_project,
@@ -68,7 +69,7 @@ def main() -> int:
     if args.command == "generate-shot-plan":
         return workflow_action_command(generate_shot_plan_for_project, args.project_id, args.actor)
     if args.command == "generate-video":
-        return workflow_action_command(generate_video_for_project, args.project_id, args.actor)
+        return generate_video_command(args.project_id, args.actor, args.provider, args.purpose)
     if args.command == "export-project":
         return export_project_command(args.project_id, args.actor)
     if args.command == "eval-project-draft":
@@ -151,6 +152,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     video_parser.add_argument("project_id")
     video_parser.add_argument("--actor", default="cli")
+    video_parser.add_argument(
+        "--provider",
+        default="mock",
+        choices=["mock", "fal"],
+        help="mock = free deterministic; fal = real generation via fal.ai (needs FAL_KEY, costs money).",
+    )
+    video_parser.add_argument(
+        "--purpose",
+        default="final",
+        choices=["draft", "final", "hero"],
+        help="Routes fal to a model: draft=Wan 2.5 ($0.05/s), final=Kling 2.5 ($0.07/s), hero=Veo 3 ($0.40/s).",
+    )
 
     export_parser = subparsers.add_parser(
         "export-project",
@@ -334,6 +347,20 @@ def workflow_action_command(action, project_id: str, actor: str) -> int:
     with SessionLocal() as db:
         try:
             project = action(db, project_id, actor=actor)
+        except WorkflowError as error:
+            print(json.dumps({"error": str(error), "project_id": project_id}, indent=2))
+            return 1
+
+        print(project_to_workflow_response(project).model_dump_json(indent=2))
+
+    return 0
+
+
+def generate_video_command(project_id: str, actor: str, provider_name: str, purpose: str) -> int:
+    with SessionLocal() as db:
+        try:
+            provider = get_video_provider(provider_name, purpose=purpose)
+            project = generate_video_for_project(db, project_id, actor=actor, provider=provider)
         except WorkflowError as error:
             print(json.dumps({"error": str(error), "project_id": project_id}, indent=2))
             return 1

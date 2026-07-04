@@ -50,6 +50,17 @@ class MockVideoProvider:
         }
 
 
+def get_video_provider(name: str, purpose: str = "final") -> VideoProvider:
+    normalized = name.strip().lower()
+    if normalized in {"mock", "template"}:
+        return MockVideoProvider()
+    if normalized == "fal":
+        from shotstudio_api.fal_video import FalVideoProvider
+
+        return FalVideoProvider(purpose=purpose)
+    raise WorkflowError(f"Unknown video provider: {name}")
+
+
 def get_default_video_provider() -> VideoProvider:
     return MockVideoProvider()
 

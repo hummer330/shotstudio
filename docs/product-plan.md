@@ -42,15 +42,25 @@ postgres       Docker Compose locally, managed Postgres later
 
 ## Recommended Provider Path
 
-Start with a provider abstraction and integrate one video provider first.
+Decision (2026-07-04, from multi-source research): use **fal.ai as the video
+provider aggregator** instead of integrating vendors one by one. One API key
+and one queue/webhook integration fronts Kling, Wan, Veo, Seedance, and other
+models, all with native 9:16 support. Purpose-based routing:
 
-Initial recommendation:
+| Purpose | Model (via fal) | Est. cost |
+| --- | --- | --- |
+| draft (cheap iteration) | Wan 2.5 | $0.05/s (~$0.50 per 10s clip) |
+| final (default quality) | Kling 2.5 Turbo Pro | $0.07/s (~$0.70 per 10s clip) |
+| hero (premium) | Veo 3 | $0.40/s (~$4.00 per 10s clip) |
 
-1. Runway API for first video generation provider.
-2. Google Veo/Gemini or Vertex AI as a later second provider.
-3. TikTok Content Posting API after review/export is stable.
-4. Facebook/Instagram publishing after Meta permissions and app review are clear.
-5. RedNote manual export first unless official posting access is available.
+Known limits: fal models generate 5s or 10s clips, so multi-shot plans need
+per-shot generation plus stitching (follow-up); Seedance 2.0 adds native
+synced audio for a caption-to-dialogue upgrade path later. Publishing order
+is unchanged:
+
+1. TikTok Content Posting API after review/export is stable.
+2. Facebook/Instagram publishing after Meta permissions and app review are clear.
+3. RedNote manual export first unless official posting access is available.
 
 ## Required Review Gates
 
