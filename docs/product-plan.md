@@ -42,20 +42,23 @@ postgres       Docker Compose locally, managed Postgres later
 
 ## Recommended Provider Path
 
-Decision (2026-07-04, from multi-source research): use **fal.ai as the video
-provider aggregator** instead of integrating vendors one by one. One API key
-and one queue/webhook integration fronts Kling, Wan, Veo, Seedance, and other
-models, all with native 9:16 support. Purpose-based routing:
+Decision (2026-07-04 v2, see `docs/research/ai-video-providers-2026-07.md`):
+**no hosted aggregator as the sole path** — an aggregator is a single
+chokepoint (outage, margin, rate limits, deprecation) under every generation.
+ShotStudio's own `VideoProvider` interface is the router; integrate vendors
+directly:
 
-| Purpose | Model (via fal) | Est. cost |
+| Priority | Adapter | Purpose |
 | --- | --- | --- |
-| draft (cheap iteration) | Wan 2.5 | $0.05/s (~$0.50 per 10s clip) |
-| final (default quality) | Kling 2.5 Turbo Pro | $0.07/s (~$0.70 per 10s clip) |
-| hero (premium) | Veo 3 | $0.40/s (~$4.00 per 10s clip) |
+| 1 | Veo 3.1 via Vertex AI (Lite/Fast/Quality tiers, native 9:16 + audio) | draft / mid / hero |
+| 2 | Kling 3.0 via kling.ai official dev API | final default, second independent vendor |
+| 3 | fal.ai adapter (already built) | fallback only |
+| 4 | self-hosted LTX-Video / Wan worker (~10x cheaper drafts) | when volume justifies GPU ops |
 
-Known limits: fal models generate 5s or 10s clips, so multi-shot plans need
-per-shot generation plus stitching (follow-up); Seedance 2.0 adds native
-synced audio for a caption-to-dialogue upgrade path later. Publishing order
+OpenMontage (AGPLv3) was evaluated: not embedded (license + agent-first shape),
+but its direct-adapter list, scored provider selection, and stitching design
+inform this plan. Known limits: models generate 5–15s clips, so multi-shot
+plans need per-shot generation plus stitching (follow-up). Publishing order
 is unchanged:
 
 1. TikTok Content Posting API after review/export is stable.
