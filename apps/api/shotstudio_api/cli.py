@@ -155,14 +155,22 @@ def build_parser() -> argparse.ArgumentParser:
     video_parser.add_argument(
         "--provider",
         default="mock",
-        choices=["mock", "fal"],
-        help="mock = free deterministic; fal = real generation via fal.ai (needs FAL_KEY, costs money).",
+        choices=["mock", "kling", "seedance", "fal"],
+        help=(
+            "mock = free deterministic; kling = official kling.ai API (KLING_API_KEY); "
+            "seedance = BytePlus ModelArk (ARK_API_KEY); fal = fal.ai fallback (FAL_KEY). "
+            "All non-mock providers cost real money."
+        ),
     )
     video_parser.add_argument(
         "--purpose",
         default="final",
         choices=["draft", "final", "hero"],
-        help="Routes fal to a model: draft=Wan 2.5 ($0.05/s), final=Kling 2.5 ($0.07/s), hero=Veo 3 ($0.40/s).",
+        help=(
+            "Per-provider model tier. kling: turbo/3.0/omni. "
+            "seedance: 1.5-pro (~$0.025/s) / 2.0 with native audio (~$0.25/s). "
+            "fal: Wan/Kling/Veo."
+        ),
     )
 
     export_parser = subparsers.add_parser(

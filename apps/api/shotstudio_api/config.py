@@ -17,6 +17,8 @@ class Settings(BaseSettings):
         repr=False,
         validation_alias=AliasChoices("fal_key", "fal_api_key"),
     )
+    kling_api_key: str | None = Field(default=None, repr=False)
+    ark_api_key: str | None = Field(default=None, repr=False)
     runway_api_key: str | None = Field(default=None, repr=False)
     google_ai_api_key: str | None = Field(default=None, repr=False)
     tiktok_client_key: str | None = Field(default=None, repr=False)

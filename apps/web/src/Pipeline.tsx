@@ -300,16 +300,22 @@ function buildActions(detail: ProjectDetail): PipelineAction[] {
               perform: () => generateVideo(id, "mock"),
             },
             {
-              label: "Real draft video (fal Wan 2.5, ~$0.50 — costs money)",
+              label: "Draft video (Kling Turbo, ~$0.50 — costs money)",
               icon: <Clapperboard aria-hidden="true" />,
               kind: "agent",
-              perform: () => generateVideo(id, "fal", "draft"),
+              perform: () => generateVideo(id, "kling", "draft"),
             },
             {
-              label: "Real final video (fal Kling 2.5, ~$0.70 — costs money)",
+              label: "Final video (Kling 3.0, ~$0.85 — costs money)",
               icon: <Clapperboard aria-hidden="true" />,
               kind: "agent",
-              perform: () => generateVideo(id, "fal", "final"),
+              perform: () => generateVideo(id, "kling", "final"),
+            },
+            {
+              label: "Final video with audio (Seedance 2.0, ~$2.50 — costs money)",
+              icon: <Clapperboard aria-hidden="true" />,
+              kind: "agent",
+              perform: () => generateVideo(id, "seedance", "final"),
             },
             {
               label: "Regenerate shot plan",

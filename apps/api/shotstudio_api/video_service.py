@@ -54,11 +54,40 @@ def get_video_provider(name: str, purpose: str = "final") -> VideoProvider:
     normalized = name.strip().lower()
     if normalized in {"mock", "template"}:
         return MockVideoProvider()
+    if normalized == "kling":
+        from shotstudio_api.kling_video import KlingVideoProvider
+
+        return KlingVideoProvider(purpose=purpose)
+    if normalized == "seedance":
+        from shotstudio_api.seedance_video import SeedanceVideoProvider
+
+        return SeedanceVideoProvider(purpose=purpose)
     if normalized == "fal":
         from shotstudio_api.fal_video import FalVideoProvider
 
         return FalVideoProvider(purpose=purpose)
     raise WorkflowError(f"Unknown video provider: {name}")
+
+
+def pick_clip_duration(shot_plan: ShotPlan, minimum: int, maximum: int) -> int:
+    """Clamp the plan's total duration into a provider's clip-length range.
+
+    Providers generate one 3-15s clip per call; multi-shot plans longer than
+    the maximum get compressed into one clip until per-shot stitching lands.
+    """
+    total = int(shot_plan.content.get("total_duration_seconds", maximum) or maximum)
+    return max(minimum, min(maximum, total))
+
+
+def build_clip_prompt(shot_plan: ShotPlan) -> str:
+    shots = shot_plan.content.get("shots", [])
+    beats = " Then ".join(
+        f"{shot.get('visual_direction', '').rstrip('.')}" for shot in shots[:4]
+    )
+    return (
+        f"Vertical 9:16 short-form video. {beats}. "
+        "Fast-paced, high production value, no text overlays."
+    )
 
 
 def get_default_video_provider() -> VideoProvider:

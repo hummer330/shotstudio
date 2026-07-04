@@ -90,15 +90,24 @@ Video providers implement the `VideoProvider` interface in
 `GenerationJob` and a `ProviderCostRecord` with estimated cost so the cost
 ledger stays accurate.
 
-Real video generation goes through **fal.ai**
-(`apps/api/shotstudio_api/fal_video.py`), routed by purpose: draft = Wan 2.5,
-final = Kling 2.5 Turbo Pro, hero = Veo 3. It requires `FAL_KEY`, costs real
-money per generation, and must never become the default provider:
+Real video generation uses **direct vendor adapters** (decision 2026-07-04:
+no hosted-aggregator dependency — see
+`docs/research/ai-video-providers-2026-07.md`):
+
+- `kling_video.py` — official kling.ai open platform (`KLING_API_KEY`);
+  purpose tiers: draft = Kling 3.0 Turbo, final = Kling 3.0, hero = 3.0 Omni.
+- `seedance_video.py` — BytePlus ModelArk (`ARK_API_KEY`); draft =
+  Seedance 1.5 Pro, final/hero = Seedance 2.0 (native synced audio).
+- `fal_video.py` — fal.ai aggregator, kept as fallback only (`FAL_KEY`).
+
+All cost real money per generation and must never become the default
+provider; the mock provider stays the default:
 
 ```bash
 cd apps/api
 source .venv/bin/activate
-FAL_KEY=... python -m shotstudio_api.cli generate-video <project-id> --provider fal --purpose draft
+python -m shotstudio_api.cli generate-video <project-id> --provider kling --purpose draft
+python -m shotstudio_api.cli generate-video <project-id> --provider seedance --purpose final
 ```
 
 Do not hide important state in the frontend. Persist artifacts and workflow state in Postgres so other agents can inspect and continue work.

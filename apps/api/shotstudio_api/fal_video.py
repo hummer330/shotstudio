@@ -17,6 +17,7 @@ import httpx
 
 from shotstudio_api.config import get_settings
 from shotstudio_api.models import ShotPlan
+from shotstudio_api.video_service import build_clip_prompt
 from shotstudio_api.workflow_service import WorkflowError
 
 QUEUE_BASE = "https://queue.fal.run"
@@ -53,7 +54,7 @@ class FalVideoProvider:
 
     def generate_video(self, shot_plan: ShotPlan) -> dict[str, Any]:
         duration = pick_clip_duration(shot_plan)
-        prompt = build_prompt(shot_plan)
+        prompt = build_clip_prompt(shot_plan)
 
         request_id = self._submit(prompt, duration)
         result = self._await_result(request_id)
@@ -118,20 +119,6 @@ class FalVideoProvider:
 
 
 def pick_clip_duration(shot_plan: ShotPlan) -> int:
-    """fal models generate 5s or 10s clips; pick the closest fit.
-
-    Multi-clip generation with stitching (one clip per shot) is the follow-up;
-    v1 renders one clip for the whole plan.
-    """
+    """fal models accept exactly 5s or 10s clips; snap to the closest fit."""
     total = shot_plan.content.get("total_duration_seconds", 10)
     return 5 if total <= 7 else 10
-
-def build_prompt(shot_plan: ShotPlan) -> str:
-    shots = shot_plan.content.get("shots", [])
-    beats = " Then ".join(
-        f"{shot.get('visual_direction', '').rstrip('.')}" for shot in shots[:4]
-    )
-    return (
-        f"Vertical 9:16 short-form video. {beats}. "
-        "Fast-paced, high production value, no text overlays."
-    )
