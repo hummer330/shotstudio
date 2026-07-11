@@ -182,7 +182,11 @@ def generate_project_video(
 ) -> ProjectWorkflowResponse:
     try:
         provider_name = "mock" if payload.provider == "template" else payload.provider
-        provider = get_video_provider(provider_name, purpose=payload.purpose)
+        provider = get_video_provider(
+            provider_name,
+            purpose=payload.purpose,
+            reference_image_url=payload.reference_image_url,
+        )
         project = generate_video_for_project(db, project_id, actor=payload.actor, provider=provider)
     except WorkflowError as error:
         raise workflow_http_exception(error) from error

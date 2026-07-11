@@ -55,6 +55,17 @@ export function Pipeline({
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refImage, setRefImage] = useState<{ name: string; dataUri: string } | null>(null);
+
+  const onPickImage = useCallback((file: File | null) => {
+    if (!file) {
+      setRefImage(null);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setRefImage({ name: file.name, dataUri: String(reader.result) });
+    reader.readAsDataURL(file);
+  }, []);
 
   const refresh = useCallback(async () => {
     setDetail(await getProjectDetail(projectId));
@@ -90,7 +101,7 @@ export function Pipeline({
   }
 
   const statusIndex = STATUS_ORDER.indexOf(detail.status);
-  const actions = buildActions(detail);
+  const actions = buildActions(detail, refImage?.dataUri ?? null);
 
   return (
     <section className="pipeline-panel">
@@ -115,6 +126,29 @@ export function Pipeline({
       </ol>
 
       {error ? <p className="pipeline-error">{error}</p> : null}
+
+      {detail.status === "script_approved" ? (
+        <div className="reference-image">
+          <label className="reference-image__label">
+            Product image (optional) — used as the first frame so the real
+            product & logo render. Best with Seedance 1.5 Pro.
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(event) => onPickImage(event.target.files?.[0] ?? null)}
+            />
+          </label>
+          {refImage ? (
+            <span className="reference-image__chip">
+              <img src={refImage.dataUri} alt="product reference" />
+              {refImage.name}
+              <button type="button" onClick={() => onPickImage(null)}>
+                <XCircle aria-hidden="true" />
+              </button>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="pipeline-actions">
         {actions.map((action) => (
@@ -246,7 +280,7 @@ type PipelineAction = {
   perform: () => Promise<unknown>;
 };
 
-function buildActions(detail: ProjectDetail): PipelineAction[] {
+function buildActions(detail: ProjectDetail, refImageDataUri: string | null): PipelineAction[] {
   const id = detail.id;
 
   switch (detail.status) {
@@ -298,6 +332,22 @@ function buildActions(detail: ProjectDetail): PipelineAction[] {
               label: "Generate video (mock, free)",
               icon: <Clapperboard aria-hidden="true" />,
               perform: () => generateVideo(id, "mock"),
+            },
+            {
+              label: "Draft video (Seedance 1.0 Fast, cheapest — free credits)",
+              icon: <Clapperboard aria-hidden="true" />,
+              kind: "agent",
+              perform: () =>
+                generateVideo(id, "seedance", "draft", refImageDataUri ?? undefined),
+            },
+            {
+              label: refImageDataUri
+                ? "Quality video (Seedance 1.5 Pro + your product image)"
+                : "Quality video (Seedance 1.5 Pro — add a product image above)",
+              icon: <WandSparkles aria-hidden="true" />,
+              kind: "agent",
+              perform: () =>
+                generateVideo(id, "seedance", "quality", refImageDataUri ?? undefined),
             },
             {
               label: "Draft video (Kling Turbo, ~$0.50 — costs money)",

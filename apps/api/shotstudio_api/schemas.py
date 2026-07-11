@@ -38,6 +38,9 @@ class WorkflowActionRequest(BaseModel):
     actor: str = "system"
     provider: str = "template"
     purpose: str = "final"
+    # Optional product image (URL or base64 data URI) used as the first frame
+    # for Seedance image-to-video, so the real product/logo is rendered.
+    reference_image_url: str | None = None
 
 
 class ReviewGateState(BaseModel):

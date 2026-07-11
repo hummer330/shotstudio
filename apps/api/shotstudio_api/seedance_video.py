@@ -32,7 +32,10 @@ POLL_TIMEOUT_SECONDS = 900
 # Model ids from the ModelArk API reference; prices from research (unverified
 # precision — backfill actual_cost_usd from the Ark console).
 PURPOSE_MODELS = {
-    "draft": ("seedance-1-5-pro-251215", Decimal("0.025")),
+    # Cheapest tier: 1.0-pro-fast — 3x faster, ~72% cheaper, tuned for prompt
+    # adherence (t2v). Best default for draft demos on free credits.
+    "draft": ("seedance-1-0-pro-fast-251015", Decimal("0.010")),
+    "quality": ("seedance-1-5-pro-251215", Decimal("0.025")),
     "final": ("dreamina-seedance-2-0-260128", Decimal("0.25")),
     "hero": ("dreamina-seedance-2-0-260128", Decimal("0.25")),
 }
@@ -43,7 +46,9 @@ class SeedanceVideoProvider:
 
     name = "seedance"
 
-    def __init__(self, purpose: str = "final") -> None:
+    def __init__(
+        self, purpose: str = "final", reference_image_url: str | None = None
+    ) -> None:
         normalized = purpose.strip().lower()
         if normalized not in PURPOSE_MODELS:
             raise WorkflowError(
@@ -56,19 +61,34 @@ class SeedanceVideoProvider:
 
         self.purpose = normalized
         self.model, self.cost_per_second_usd = PURPOSE_MODELS[normalized]
+        self.reference_image_url = (reference_image_url or "").strip() or None
         self._headers = {"Authorization": f"Bearer {settings.ark_api_key}"}
 
     def generate_video(self, shot_plan: ShotPlan) -> dict[str, Any]:
         duration = pick_clip_duration(shot_plan, minimum=4, maximum=10)
+
+        content: list[dict[str, Any]] = [
+            {"type": "text", "text": build_clip_prompt(shot_plan)}
+        ]
+        if self.reference_image_url:
+            # Product photo as the opening frame — model animates the real
+            # product (correct shape/logo) instead of hallucinating one.
+            content.append(
+                {
+                    "type": "image_url",
+                    "image_url": {"url": self.reference_image_url},
+                    "role": "first_frame",
+                }
+            )
 
         response = httpx.post(
             f"{BASE_URL}/contents/generations/tasks",
             headers=self._headers,
             json={
                 "model": self.model,
-                "content": [{"type": "text", "text": build_clip_prompt(shot_plan)}],
+                "content": content,
                 "ratio": "9:16",
-                "resolution": "720p",
+                "resolution": "1080p",
                 "duration": duration,
             },
             timeout=30,
@@ -94,6 +114,8 @@ class SeedanceVideoProvider:
             "purpose": self.purpose,
             "ark_task_id": task_id,
             "has_audio": self.model.startswith("dreamina-seedance-2"),
+            "resolution": "1080p",
+            "reference_image_url": self.reference_image_url,
         }
 
     def _await_task(self, task_id: str) -> dict[str, Any]:

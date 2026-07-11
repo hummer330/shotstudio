@@ -712,3 +712,40 @@ input:focus {
 .export-platform p {
   font-size: 0.84rem;
 }
+
+.reference-image {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.reference-image__label {
+  font-size: 0.82rem;
+  color: var(--muted, #6b7280);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.reference-image__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.reference-image__chip img {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.reference-image__chip button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  display: inline-flex;
+}

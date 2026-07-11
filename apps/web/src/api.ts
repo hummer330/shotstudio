@@ -174,9 +174,15 @@ export function generateShotPlan(projectId: string): Promise<unknown> {
 export function generateVideo(
   projectId: string,
   provider: "mock" | "kling" | "seedance" | "fal" = "mock",
-  purpose: "draft" | "final" | "hero" = "final",
+  purpose: "draft" | "quality" | "final" | "hero" = "final",
+  referenceImageUrl?: string,
 ): Promise<unknown> {
-  return postJson(`/projects/${projectId}/video/generate`, { actor: "web", provider, purpose });
+  return postJson(`/projects/${projectId}/video/generate`, {
+    actor: "web",
+    provider,
+    purpose,
+    reference_image_url: referenceImageUrl ?? null,
+  });
 }
 
 export function exportProject(projectId: string): Promise<unknown> {

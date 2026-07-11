@@ -1,5 +1,7 @@
 import argparse
+import base64
 import json
+import mimetypes
 from pathlib import Path
 import sys
 
@@ -69,7 +71,10 @@ def main() -> int:
     if args.command == "generate-shot-plan":
         return workflow_action_command(generate_shot_plan_for_project, args.project_id, args.actor)
     if args.command == "generate-video":
-        return generate_video_command(args.project_id, args.actor, args.provider, args.purpose)
+        image_ref = args.image_url or _image_file_to_data_uri(args.image_file)
+        return generate_video_command(
+            args.project_id, args.actor, args.provider, args.purpose, image_ref
+        )
     if args.command == "export-project":
         return export_project_command(args.project_id, args.actor)
     if args.command == "eval-project-draft":
@@ -165,11 +170,28 @@ def build_parser() -> argparse.ArgumentParser:
     video_parser.add_argument(
         "--purpose",
         default="final",
-        choices=["draft", "final", "hero"],
+        choices=["draft", "quality", "final", "hero"],
         help=(
             "Per-provider model tier. kling: turbo/3.0/omni. "
-            "seedance: 1.5-pro (~$0.025/s) / 2.0 with native audio (~$0.25/s). "
-            "fal: Wan/Kling/Veo."
+            "seedance: draft=1.0-pro-fast (cheapest) / quality=1.5-pro / "
+            "final=2.0 with native audio. fal: Wan/Kling/Veo."
+        ),
+    )
+    video_parser.add_argument(
+        "--image-url",
+        default=None,
+        help=(
+            "Optional product image URL used as the first frame (Seedance "
+            "image-to-video). Renders the real product/logo instead of a "
+            "hallucinated one."
+        ),
+    )
+    video_parser.add_argument(
+        "--image-file",
+        default=None,
+        help=(
+            "Local product image path; encoded to a base64 data URI and used "
+            "as the first frame. Alternative to --image-url."
         ),
     )
 
@@ -364,10 +386,29 @@ def workflow_action_command(action, project_id: str, actor: str) -> int:
     return 0
 
 
-def generate_video_command(project_id: str, actor: str, provider_name: str, purpose: str) -> int:
+def _image_file_to_data_uri(path: str | None) -> str | None:
+    if not path:
+        return None
+    file_path = Path(path).expanduser()
+    if not file_path.is_file():
+        raise WorkflowError(f"Image file not found: {file_path}")
+    mime = mimetypes.guess_type(str(file_path))[0] or "image/jpeg"
+    encoded = base64.b64encode(file_path.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
+
+
+def generate_video_command(
+    project_id: str,
+    actor: str,
+    provider_name: str,
+    purpose: str,
+    image_url: str | None = None,
+) -> int:
     with SessionLocal() as db:
         try:
-            provider = get_video_provider(provider_name, purpose=purpose)
+            provider = get_video_provider(
+                provider_name, purpose=purpose, reference_image_url=image_url
+            )
             project = generate_video_for_project(db, project_id, actor=actor, provider=provider)
         except WorkflowError as error:
             print(json.dumps({"error": str(error), "project_id": project_id}, indent=2))

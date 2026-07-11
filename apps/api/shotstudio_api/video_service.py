@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from typing import Any, Protocol
 
@@ -50,7 +51,9 @@ class MockVideoProvider:
         }
 
 
-def get_video_provider(name: str, purpose: str = "final") -> VideoProvider:
+def get_video_provider(
+    name: str, purpose: str = "final", reference_image_url: str | None = None
+) -> VideoProvider:
     normalized = name.strip().lower()
     if normalized in {"mock", "template"}:
         return MockVideoProvider()
@@ -61,7 +64,9 @@ def get_video_provider(name: str, purpose: str = "final") -> VideoProvider:
     if normalized == "seedance":
         from shotstudio_api.seedance_video import SeedanceVideoProvider
 
-        return SeedanceVideoProvider(purpose=purpose)
+        return SeedanceVideoProvider(
+            purpose=purpose, reference_image_url=reference_image_url
+        )
     if normalized == "fal":
         from shotstudio_api.fal_video import FalVideoProvider
 
@@ -79,11 +84,30 @@ def pick_clip_duration(shot_plan: ShotPlan, minimum: int, maximum: int) -> int:
     return max(minimum, min(maximum, total))
 
 
+def _shot_visual(shot: dict) -> str:
+    """Pull the visual description from a shot, tolerant of schema drift."""
+    raw = (
+        shot.get("prompt")
+        or shot.get("visual_direction")
+        or shot.get("description")
+        or ""
+    )
+    # Strip per-shot boilerplate that repeats across every shot and the
+    # on-screen caption directive (we render one continuous clip, no overlays).
+    cleaned = re.sub(r'On-screen caption:\s*"[^"]*"\.?', "", raw)
+    cleaned = re.sub(r"On-screen caption:.*", "", cleaned)
+    cleaned = re.sub(r"Vertical 9:16[.,]?\s*", "", cleaned)
+    cleaned = re.sub(r"tone:[^.]*\.?", "", cleaned, flags=re.IGNORECASE)
+    return " ".join(cleaned.split()).rstrip(". ")
+
+
 def build_clip_prompt(shot_plan: ShotPlan) -> str:
     shots = shot_plan.content.get("shots", [])
     beats = " Then ".join(
-        f"{shot.get('visual_direction', '').rstrip('.')}" for shot in shots[:4]
+        visual for shot in shots[:4] if (visual := _shot_visual(shot))
     )
+    if not beats:
+        beats = "A clean, product-focused short-form advertisement"
     return (
         f"Vertical 9:16 short-form video. {beats}. "
         "Fast-paced, high production value, no text overlays."
