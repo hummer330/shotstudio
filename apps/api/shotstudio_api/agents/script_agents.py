@@ -22,6 +22,12 @@ class SceneDraft(BaseModel):
     sequence: int
     beat: str = Field(description="One of: hook, problem, payoff, cta, or another story beat")
     caption: str = Field(description="On-screen caption text for this scene, short and punchy")
+    voiceover: str = Field(
+        description=(
+            "Spoken narration line for this scene, natural and conversational; "
+            "distinct from the on-screen caption"
+        )
+    )
     visual_direction: str = Field(description="What the camera shows and how it feels")
     duration_seconds: int = Field(ge=1, le=30)
 
@@ -75,9 +81,18 @@ def build_script_graph(writer_model: str, critic_model: str):
             )
 
         draft = writer.invoke(
-            "You are a short-form video scriptwriter. Write a vertical (9:16), "
-            "caption-led script with no voiceover. Every scene needs an on-screen "
-            "caption and a concrete visual direction.\n\n"
+            "You are a short-form video scriptwriter. Write a vertical (9:16) "
+            "script with both on-screen captions and spoken voiceover narration. "
+            "Every scene needs an on-screen caption, a voiceover line (the "
+            "spoken narration for that scene — natural, conversational, and "
+            "distinct from the caption, which stays short and punchy), and a "
+            "concrete visual direction.\n\n"
+            "Name the actual product from the brief's offer by name — never "
+            "generic wording like \"the product\". Solution, payoff, and CTA "
+            "scenes must visually demonstrate HOW the product works and its "
+            "concrete, visible benefit (e.g. a water tank filling with "
+            "extracted water, a humidity display dropping from 80% to 50%) — "
+            "not vague lifestyle shots.\n\n"
             f"Brief:\n{state['brief_summary']}\n\n"
             f"Approved creative concept:\n{state['concept_body']}"
             f"{revision_note}"
@@ -144,6 +159,7 @@ class LangGraphScriptProvider:
                 "sequence": index + 1,
                 "beat": scene["beat"],
                 "caption": scene["caption"],
+                "voiceover": scene["voiceover"],
                 "visual_direction": scene["visual_direction"],
                 "duration_seconds": scene["duration_seconds"],
             }

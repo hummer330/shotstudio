@@ -1,0 +1,15 @@
+{
+  "id": "video_shot_regeneration",
+  "description": "Verify selective per-shot regeneration: a full per-shot batch followed by a subset re-roll creates jobs only for selected shots, reuses prior clips for the rest, and stitches all clips in shot order.",
+  "input": {
+    "purpose": "Demonstrate regenerating a subset of shots.",
+    "audience": "Founders who want product videos without a production team.",
+    "offer": "ShotStudio shot regeneration",
+    "platforms": ["TikTok", "RedNote", "Facebook"],
+    "tone": "bold, trustworthy, fast"
+  },
+  "expectations": {
+    "status": "video_ready",
+    "regenerated_shots": [1, 2]
+  }
+}

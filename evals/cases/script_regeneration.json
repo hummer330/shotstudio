@@ -1,0 +1,14 @@
+{
+  "id": "script_regeneration",
+  "description": "Verify an approved script can be rejected to regenerate it: rejection from script_approved rolls back to concept_approved, regeneration resets the gate, and the shot plan + video path still works after re-approval.",
+  "input": {
+    "purpose": "Demonstrate regenerating an approved script.",
+    "audience": "Founders who want product videos without a production team.",
+    "offer": "ShotStudio script regeneration",
+    "platforms": ["TikTok", "RedNote", "Facebook"],
+    "tone": "bold, trustworthy, fast"
+  },
+  "expectations": {
+    "status": "video_ready"
+  }
+}

@@ -36,6 +36,8 @@ class FalVideoProvider:
     """Text-to-video through fal.ai's queue API, routed by purpose."""
 
     name = "fal"
+    min_clip_seconds = 5
+    max_clip_seconds = 10
 
     def __init__(self, purpose: str = "final") -> None:
         normalized = purpose.strip().lower()
@@ -54,7 +56,28 @@ class FalVideoProvider:
 
     def generate_video(self, shot_plan: ShotPlan) -> dict[str, Any]:
         duration = pick_clip_duration(shot_plan)
-        prompt = build_clip_prompt(shot_plan)
+        clip = self.generate_clip(build_clip_prompt(shot_plan), duration)
+
+        return {
+            "video_uri": clip["clip_uri"],
+            "duration_seconds": clip["duration_seconds"],
+            "aspect_ratio": "9:16",
+            "shot_count": len(shot_plan.content.get("shots", [])),
+            "purpose": self.purpose,
+            "fal_request_id": clip["fal_request_id"],
+        }
+
+    def generate_clip(
+        self,
+        prompt: str,
+        duration_seconds: float,
+        *,
+        negative_prompt: str | None = None,
+        reference_image_url: str | None = None,
+    ) -> dict[str, Any]:
+        # fal's queue API has no negative-prompt field and this adapter wires
+        # text-to-video models only; both extras are ignored.
+        duration = snap_clip_duration(duration_seconds)
 
         request_id = self._submit(prompt, duration)
         result = self._await_result(request_id)
@@ -64,11 +87,9 @@ class FalVideoProvider:
             raise WorkflowError(f"fal returned no video url for request {request_id}")
 
         return {
-            "video_uri": video_url,
+            "clip_uri": video_url,
             "duration_seconds": duration,
             "aspect_ratio": "9:16",
-            "shot_count": len(shot_plan.content.get("shots", [])),
-            "purpose": self.purpose,
             "fal_request_id": request_id,
         }
 
@@ -121,4 +142,9 @@ class FalVideoProvider:
 def pick_clip_duration(shot_plan: ShotPlan) -> int:
     """fal models accept exactly 5s or 10s clips; snap to the closest fit."""
     total = shot_plan.content.get("total_duration_seconds", 10)
-    return 5 if total <= 7 else 10
+    return snap_clip_duration(total)
+
+
+def snap_clip_duration(duration_seconds: float) -> int:
+    """Snap a requested clip length to fal's 5s/10s grid."""
+    return 5 if duration_seconds <= 7 else 10

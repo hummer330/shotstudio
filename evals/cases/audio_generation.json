@@ -1,0 +1,15 @@
+{
+  "id": "audio_generation",
+  "description": "Verify voiceover generation records one GenerationJob + ProviderCostRecord per scene, persists a machine-readable voiceover artifact (per-scene audio_uri, duration, word timings) with a valid SRT subtitle document, is deterministic across mock re-runs, and — with audio_mix enabled — mixes the voiceover onto a stitched video with matching duration (requires ffmpeg/ffprobe; the eval builds real silent clips since the mock video provider returns mock:// URIs).",
+  "input": {
+    "purpose": "Demonstrate TTS voiceover, subtitles, and the audio mix pass.",
+    "audience": "Founders who want talking product videos without a studio.",
+    "offer": "ShotStudio audio pass",
+    "platforms": ["TikTok", "RedNote", "Facebook"],
+    "tone": "bold, trustworthy, fast"
+  },
+  "expectations": {
+    "status": "script_approved",
+    "audio_mix": true
+  }
+}

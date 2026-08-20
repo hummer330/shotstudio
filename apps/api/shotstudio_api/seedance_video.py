@@ -45,6 +45,8 @@ class SeedanceVideoProvider:
     """Text-to-video against BytePlus ModelArk (Seedance family)."""
 
     name = "seedance"
+    min_clip_seconds = 4
+    max_clip_seconds = 10
 
     def __init__(
         self, purpose: str = "final", reference_image_url: str | None = None
@@ -65,18 +67,52 @@ class SeedanceVideoProvider:
         self._headers = {"Authorization": f"Bearer {settings.ark_api_key}"}
 
     def generate_video(self, shot_plan: ShotPlan) -> dict[str, Any]:
-        duration = pick_clip_duration(shot_plan, minimum=4, maximum=10)
+        duration = pick_clip_duration(
+            shot_plan, minimum=self.min_clip_seconds, maximum=self.max_clip_seconds
+        )
+        clip = self.generate_clip(build_clip_prompt(shot_plan), duration)
+
+        return {
+            "video_uri": clip["clip_uri"],
+            "duration_seconds": clip["duration_seconds"],
+            "aspect_ratio": "9:16",
+            "shot_count": len(shot_plan.content.get("shots", [])),
+            "purpose": self.purpose,
+            "ark_task_id": clip["ark_task_id"],
+            "has_audio": self.model.startswith("dreamina-seedance-2"),
+            "resolution": "1080p",
+            "reference_image_url": self.reference_image_url,
+        }
+
+    def generate_clip(
+        self,
+        prompt: str,
+        duration_seconds: float,
+        *,
+        negative_prompt: str | None = None,
+        reference_image_url: str | None = None,
+    ) -> dict[str, Any]:
+        # ModelArk has no negative-prompt field; negative_prompt is ignored.
+        # reference_image_url overrides the instance-level default per call;
+        # an empty string explicitly disables it (per-shot hook/problem beats).
+        duration = max(
+            self.min_clip_seconds, min(self.max_clip_seconds, int(duration_seconds))
+        )
+        if reference_image_url is None:
+            reference = self.reference_image_url
+        else:
+            reference = reference_image_url.strip() or None
 
         content: list[dict[str, Any]] = [
-            {"type": "text", "text": build_clip_prompt(shot_plan)}
+            {"type": "text", "text": prompt}
         ]
-        if self.reference_image_url:
+        if reference:
             # Product photo as the opening frame — model animates the real
             # product (correct shape/logo) instead of hallucinating one.
             content.append(
                 {
                     "type": "image_url",
-                    "image_url": {"url": self.reference_image_url},
+                    "image_url": {"url": reference},
                     "role": "first_frame",
                 }
             )
@@ -107,15 +143,10 @@ class SeedanceVideoProvider:
             raise WorkflowError(f"Seedance returned no video url for task {task_id}")
 
         return {
-            "video_uri": video_url,
+            "clip_uri": video_url,
             "duration_seconds": duration,
             "aspect_ratio": "9:16",
-            "shot_count": len(shot_plan.content.get("shots", [])),
-            "purpose": self.purpose,
             "ark_task_id": task_id,
-            "has_audio": self.model.startswith("dreamina-seedance-2"),
-            "resolution": "1080p",
-            "reference_image_url": self.reference_image_url,
         }
 
     def _await_task(self, task_id: str) -> dict[str, Any]:

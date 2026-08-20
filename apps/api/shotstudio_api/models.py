@@ -81,6 +81,9 @@ class Project(Base):
     shot_plans: Mapped[list["ShotPlan"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
+    voiceovers: Mapped[list["Voiceover"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
     review_gates: Mapped[list["ReviewGate"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
@@ -151,6 +154,19 @@ class ShotPlan(Base):
     )
 
     project: Mapped[Project] = relationship(back_populates="shot_plans")
+
+
+class Voiceover(Base):
+    __tablename__ = "voiceovers"
+
+    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"), nullable=False)
+    content: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    project: Mapped[Project] = relationship(back_populates="voiceovers")
 
 
 class ReviewGate(Base):

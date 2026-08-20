@@ -1,10 +1,14 @@
+from pathlib import Path
+
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from shotstudio_api.config import get_settings
 from shotstudio_api.database import check_database, get_db
 from shotstudio_api.generation_service import get_script_provider
+from shotstudio_api.pipeline_service import run_pipeline
 from shotstudio_api.project_service import create_project_draft as create_project_draft_record
 from shotstudio_api.project_service import (
     get_project_detail,
@@ -13,7 +17,7 @@ from shotstudio_api.project_service import (
     project_to_workflow_response,
     regenerate_concept,
 )
-from shotstudio_api.schemas import ProjectDetailResponse, ProjectSummary, RejectGateRequest
+from shotstudio_api.schemas import ProjectDetailResponse, ProjectSummary, RejectGateRequest, RunPipelineRequest
 from shotstudio_api.schemas import (
     ApproveGateRequest,
     CreateProjectDraftRequest,
@@ -28,6 +32,7 @@ from shotstudio_api.generation_service import (
 from shotstudio_api.export_service import export_project as export_project_record
 from shotstudio_api.schemas import WorkflowActionRequest
 from shotstudio_api.video_service import generate_video_for_project, get_video_provider
+from shotstudio_api.voice_service import get_voice_provider
 from shotstudio_api.workflow_service import (
     ProjectNotFoundError,
     WorkflowError,
@@ -55,6 +60,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Durable generated artifacts (stitched videos) served back to the web client.
+media_dir = Path(settings.media_dir)
+media_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=media_dir), name="media")
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -207,3 +217,28 @@ def export_project(
 
     latest_export = sorted(project.exports, key=lambda export: export.created_at)[-1]
     return latest_export.content
+
+
+@app.post("/projects/{project_id}/run-pipeline")
+def run_project_pipeline(
+    project_id: str,
+    payload: RunPipelineRequest,
+    db: Session = Depends(get_db),
+) -> dict:
+    try:
+        report = run_pipeline(
+            db,
+            project_id,
+            auto_approve=payload.auto_approve,
+            script_provider=get_script_provider(payload.script_provider),
+            video_provider=get_video_provider(payload.video_provider),
+            per_shot=payload.per_shot,
+            audio=payload.audio,
+            audio_provider=get_voice_provider(payload.audio_provider),
+            mix=payload.mix,
+            actor=payload.actor,
+        )
+    except WorkflowError as error:
+        raise workflow_http_exception(error) from error
+
+    return report

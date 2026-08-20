@@ -1,0 +1,15 @@
+{
+  "id": "stock_footage",
+  "description": "Verify the stock-footage video provider (network-free, via the local fixture source): one GenerationJob + zero-cost ProviderCostRecord per shot, every conformed clip exists on disk with ffprobe-verified duration (~requested, +/-0.5s) and 9:16 geometry, the stitched output is persisted, keyword extraction is deterministic (2-4 keywords per shot), a post-rejection re-run is served entirely from the cache (no new cache files, identical clip URIs), and the production HTTP source fails loudly without PEXELS_API_KEY. Requires ffmpeg/ffprobe; the fixture mp4s are built locally.",
+  "input": {
+    "purpose": "Demonstrate zero-cost stock-footage video generation.",
+    "audience": "Founders who want real-footage draft videos without a budget.",
+    "offer": "ShotStudio stock footage pass",
+    "platforms": ["TikTok", "RedNote", "Facebook"],
+    "tone": "bold, trustworthy, fast"
+  },
+  "expectations": {
+    "status": "video_ready",
+    "dimensions": [720, 1280]
+  }
+}

@@ -17,21 +17,42 @@ from shotstudio_api.eval_service import (  # noqa: E402
     AGENT_SCRIPT_GENERATION_FEATURE,
     EXPORT_FEATURE,
     GATE_REJECTION_FEATURE,
+    PIPELINE_RUN_FEATURE,
     PROJECT_DRAFT_FEATURE,
     REVIEW_GATE_TRANSITIONS_FEATURE,
     SCRIPT_GENERATION_FEATURE,
+    SCRIPT_REGENERATION_FEATURE,
     SHOT_PLAN_GENERATION_FEATURE,
     VIDEO_GENERATION_FEATURE,
+    VIDEO_SHOT_REGENERATION_FEATURE,
+    run_audio_generation_eval,
+    run_pipeline_eval,
     run_project_draft_eval,
     run_review_gate_transition_eval,
     run_export_eval,
     run_gate_rejection_eval,
     run_script_generation_eval,
+    run_script_regeneration_eval,
     run_shot_plan_eval,
+    run_stock_footage_eval,
     run_video_generation_eval,
+    run_video_generation_per_shot_eval,
+    run_video_shot_regeneration_eval,
 )
+from shotstudio_api.editing_service import mix_audio_for_project  # noqa: E402
 from shotstudio_api.export_service import export_project  # noqa: E402
-from shotstudio_api.video_service import get_video_provider  # noqa: E402
+from shotstudio_api.pipeline_service import run_pipeline  # noqa: E402
+from shotstudio_api.voice_service import (  # noqa: E402
+    AUDIO_GENERATION_FEATURE,
+    AUDIO_MIX_FEATURE,
+    generate_voiceover_for_project,
+    get_voice_provider,
+    select_latest_voiceover,
+)
+from shotstudio_api.video_service import (  # noqa: E402
+    PER_SHOT_VIDEO_GENERATION_FEATURE,
+    get_video_provider,
+)
 from shotstudio_api.generation_service import (  # noqa: E402
     generate_script_for_project,
     generate_shot_plan_for_project,
@@ -73,10 +94,24 @@ def main() -> int:
     if args.command == "generate-video":
         image_ref = args.image_url or _image_file_to_data_uri(args.image_file)
         return generate_video_command(
-            args.project_id, args.actor, args.provider, args.purpose, image_ref
+            args.project_id,
+            args.actor,
+            args.provider,
+            args.purpose,
+            image_ref,
+            args.per_shot,
+            args.shots,
         )
     if args.command == "export-project":
         return export_project_command(args.project_id, args.actor)
+    if args.command == "generate-audio":
+        return generate_audio_command(args.project_id, args.actor, args.provider, args.mix)
+    if args.command == "run-pipeline":
+        return run_pipeline_command(args)
+    if args.command == "eval-pipeline-run":
+        return eval_report_command(run_pipeline_eval, args.fixture, args.output_dir)
+    if args.command == "eval-audio-generation":
+        return eval_report_command(run_audio_generation_eval, args.fixture, args.output_dir)
     if args.command == "eval-project-draft":
         return eval_project_draft_command(args.fixture, args.output_dir)
     if args.command == "eval-review-gates":
@@ -87,10 +122,18 @@ def main() -> int:
         return eval_report_command(run_shot_plan_eval, args.fixture, args.output_dir)
     if args.command == "eval-video-generation":
         return eval_report_command(run_video_generation_eval, args.fixture, args.output_dir)
+    if args.command == "eval-video-generation-per-shot":
+        return eval_report_command(run_video_generation_per_shot_eval, args.fixture, args.output_dir)
+    if args.command == "eval-video-shot-regeneration":
+        return eval_report_command(run_video_shot_regeneration_eval, args.fixture, args.output_dir)
+    if args.command == "eval-stock-footage":
+        return eval_report_command(run_stock_footage_eval, args.fixture, args.output_dir)
     if args.command == "eval-export":
         return eval_report_command(run_export_eval, args.fixture, args.output_dir)
     if args.command == "eval-gate-rejection":
         return eval_report_command(run_gate_rejection_eval, args.fixture, args.output_dir)
+    if args.command == "eval-script-regeneration":
+        return eval_report_command(run_script_regeneration_eval, args.fixture, args.output_dir)
 
     parser.print_help()
     return 1
@@ -160,11 +203,13 @@ def build_parser() -> argparse.ArgumentParser:
     video_parser.add_argument(
         "--provider",
         default="mock",
-        choices=["mock", "kling", "seedance", "fal"],
+        choices=["mock", "kling", "seedance", "fal", "veo", "stock"],
         help=(
             "mock = free deterministic; kling = official kling.ai API (KLING_API_KEY); "
-            "seedance = BytePlus ModelArk (ARK_API_KEY); fal = fal.ai fallback (FAL_KEY). "
-            "All non-mock providers cost real money."
+            "seedance = BytePlus ModelArk (ARK_API_KEY); fal = fal.ai fallback (FAL_KEY); "
+            "veo = Google Veo via Gemini API (GOOGLE_AI_API_KEY); "
+            "stock = free stock footage search (PEXELS_API_KEY or PIXABAY_API_KEY). "
+            "All generative providers cost real money; stock footage is free."
         ),
     )
     video_parser.add_argument(
@@ -174,7 +219,8 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Per-provider model tier. kling: turbo/3.0/omni. "
             "seedance: draft=1.0-pro-fast (cheapest) / quality=1.5-pro / "
-            "final=2.0 with native audio. fal: Wan/Kling/Veo."
+            "final=2.0 with native audio. fal: Wan/Kling/Veo. "
+            "veo: draft/quality=3.1 Fast / final+hero=3.1 (native audio)."
         ),
     )
     video_parser.add_argument(
@@ -194,6 +240,24 @@ def build_parser() -> argparse.ArgumentParser:
             "as the first frame. Alternative to --image-url."
         ),
     )
+    video_parser.add_argument(
+        "--per-shot",
+        action="store_true",
+        help=(
+            "Generate one clip per shot (structured per-shot prompts) and "
+            "stitch with ffmpeg when possible. Same as setting "
+            "FEATURE_PER_SHOT_VIDEO_GENERATION=1. Default: single-clip render."
+        ),
+    )
+    video_parser.add_argument(
+        "--shots",
+        default=None,
+        help=(
+            "Comma-separated 0-based shot indices to regenerate, e.g. "
+            '"0,4". Requires --per-shot and a prior full per-shot batch: '
+            "non-selected shots reuse their existing clips and cost nothing."
+        ),
+    )
 
     export_parser = subparsers.add_parser(
         "export-project",
@@ -201,6 +265,99 @@ def build_parser() -> argparse.ArgumentParser:
     )
     export_parser.add_argument("project_id")
     export_parser.add_argument("--actor", default="cli")
+
+    audio_parser = subparsers.add_parser(
+        "generate-audio",
+        help="Generate a voiceover (TTS + word timings + SRT) from the approved script.",
+    )
+    audio_parser.add_argument("project_id")
+    audio_parser.add_argument("--actor", default="cli")
+    audio_parser.add_argument(
+        "--provider",
+        default="mock",
+        choices=["mock", "edge"],
+        help=(
+            "mock = free deterministic (default); edge = free neural TTS via "
+            "the edge-tts package (needs network). Works regardless of the "
+            "FEATURE_AUDIO_GENERATION flag, like --provider kling for video."
+        ),
+    )
+    audio_parser.add_argument(
+        "--mix",
+        action="store_true",
+        help=(
+            "After the voiceover, mix it onto the project's video (ffmpeg) "
+            "and persist the mp4 WITH audio. Same as setting "
+            "FEATURE_AUDIO_MIX=1. Default: voiceover artifact only."
+        ),
+    )
+
+    pipeline_parser = subparsers.add_parser(
+        "run-pipeline",
+        help=(
+            "Advance a project through the whole pipeline, pausing at each "
+            "review gate unless --auto-approve. Re-callable: resumes from the "
+            "current status without regenerating finished stages."
+        ),
+    )
+    pipeline_parser.add_argument("project_id")
+    pipeline_parser.add_argument("--actor", default="cli")
+    pipeline_parser.add_argument(
+        "--auto-approve",
+        action="store_true",
+        help="Approve each review gate as it is reached and run through export.",
+    )
+    pipeline_parser.add_argument(
+        "--script-provider",
+        default="template",
+        choices=["template", "agent"],
+        help="template = deterministic; agent = LangGraph writer+critic pipeline (needs ANTHROPIC_API_KEY).",
+    )
+    pipeline_parser.add_argument(
+        "--video-provider",
+        default="mock",
+        choices=["mock", "stock", "kling", "seedance", "fal", "veo"],
+        help=(
+            "mock = free deterministic (default); stock = free stock footage "
+            "(PEXELS_API_KEY or PIXABAY_API_KEY); kling/seedance/fal/veo cost "
+            "real money per generation."
+        ),
+    )
+    pipeline_parser.add_argument(
+        "--per-shot",
+        action="store_true",
+        help="Generate one clip per shot and stitch with ffmpeg (same as FEATURE_PER_SHOT_VIDEO_GENERATION=1).",
+    )
+    pipeline_parser.add_argument(
+        "--audio",
+        action="store_true",
+        help="After the final video gate, generate a voiceover (TTS + word timings + SRT).",
+    )
+    pipeline_parser.add_argument(
+        "--audio-provider",
+        default="mock",
+        choices=["mock", "edge"],
+        help="mock = free deterministic (default); edge = free neural TTS via edge-tts (needs network).",
+    )
+    pipeline_parser.add_argument(
+        "--mix",
+        action="store_true",
+        help="With --audio, mix the voiceover onto the video with ffmpeg (same as FEATURE_AUDIO_MIX=1).",
+    )
+
+    pipeline_eval_parser = subparsers.add_parser(
+        "eval-pipeline-run",
+        help="Run deterministic checks for one-click pipeline runs with review-gate pauses.",
+    )
+    pipeline_eval_parser.add_argument("fixture")
+    pipeline_eval_parser.add_argument("--output-dir", default=None)
+
+    audio_eval_parser = subparsers.add_parser(
+        "eval-audio-generation",
+        help="Run deterministic checks for voiceover generation, subtitles, and the audio mix.",
+    )
+    audio_eval_parser.add_argument("fixture")
+    audio_eval_parser.add_argument("--output-dir", default=None)
 
     eval_parser = subparsers.add_parser(
         "eval-project-draft",
@@ -237,6 +394,20 @@ def build_parser() -> argparse.ArgumentParser:
     video_eval_parser.add_argument("fixture")
     video_eval_parser.add_argument("--output-dir", default=None)
 
+    per_shot_video_eval_parser = subparsers.add_parser(
+        "eval-video-generation-per-shot",
+        help="Run deterministic checks for per-shot video generation (one job and cost record per shot).",
+    )
+    per_shot_video_eval_parser.add_argument("fixture")
+    per_shot_video_eval_parser.add_argument("--output-dir", default=None)
+
+    shot_regen_eval_parser = subparsers.add_parser(
+        "eval-video-shot-regeneration",
+        help="Run deterministic checks for selective per-shot regeneration (--shots subset re-roll).",
+    )
+    shot_regen_eval_parser.add_argument("fixture")
+    shot_regen_eval_parser.add_argument("--output-dir", default=None)
+
     export_eval_parser = subparsers.add_parser(
         "eval-export",
         help="Run deterministic checks for the export step.",
@@ -244,12 +415,26 @@ def build_parser() -> argparse.ArgumentParser:
     export_eval_parser.add_argument("fixture")
     export_eval_parser.add_argument("--output-dir", default=None)
 
+    stock_eval_parser = subparsers.add_parser(
+        "eval-stock-footage",
+        help="Run deterministic checks for the stock-footage provider (network-free local source).",
+    )
+    stock_eval_parser.add_argument("fixture")
+    stock_eval_parser.add_argument("--output-dir", default=None)
+
     rejection_eval_parser = subparsers.add_parser(
         "eval-gate-rejection",
         help="Run deterministic checks for gate rejection and regeneration loops.",
     )
     rejection_eval_parser.add_argument("fixture")
     rejection_eval_parser.add_argument("--output-dir", default=None)
+
+    script_regen_eval_parser = subparsers.add_parser(
+        "eval-script-regeneration",
+        help="Run deterministic checks for rejecting and regenerating an approved script.",
+    )
+    script_regen_eval_parser.add_argument("fixture")
+    script_regen_eval_parser.add_argument("--output-dir", default=None)
 
     return parser
 
@@ -263,8 +448,14 @@ def flags_command() -> int:
             SHOT_PLAN_GENERATION_FEATURE: True,
             VIDEO_GENERATION_FEATURE: True,
             AGENT_SCRIPT_GENERATION_FEATURE: False,
+            PER_SHOT_VIDEO_GENERATION_FEATURE: False,
             EXPORT_FEATURE: True,
             GATE_REJECTION_FEATURE: True,
+            SCRIPT_REGENERATION_FEATURE: True,
+            VIDEO_SHOT_REGENERATION_FEATURE: True,
+            AUDIO_GENERATION_FEATURE: False,
+            AUDIO_MIX_FEATURE: False,
+            PIPELINE_RUN_FEATURE: True,
         }
     )
     print(
@@ -294,6 +485,10 @@ def flags_command() -> int:
                     AGENT_SCRIPT_GENERATION_FEATURE,
                     "Multi-agent LangGraph writer+critic script generation via Claude.",
                 ).__dict__,
+                PER_SHOT_VIDEO_GENERATION_FEATURE: registry.describe(
+                    PER_SHOT_VIDEO_GENERATION_FEATURE,
+                    "Generate one clip per shot with structured prompts and stitch with ffmpeg.",
+                ).__dict__,
                 EXPORT_FEATURE: registry.describe(
                     EXPORT_FEATURE,
                     "Export platform-ready captions, hashtags, and video metadata.",
@@ -301,6 +496,26 @@ def flags_command() -> int:
                 GATE_REJECTION_FEATURE: registry.describe(
                     GATE_REJECTION_FEATURE,
                     "Reject review gates and roll projects back for regeneration.",
+                ).__dict__,
+                SCRIPT_REGENERATION_FEATURE: registry.describe(
+                    SCRIPT_REGENERATION_FEATURE,
+                    "Reject an approved script to regenerate it with a fresh writer pass.",
+                ).__dict__,
+                VIDEO_SHOT_REGENERATION_FEATURE: registry.describe(
+                    VIDEO_SHOT_REGENERATION_FEATURE,
+                    "Regenerate a subset of per-shot clips while reusing the rest.",
+                ).__dict__,
+                AUDIO_GENERATION_FEATURE: registry.describe(
+                    AUDIO_GENERATION_FEATURE,
+                    "Generate a TTS voiceover (one job per scene) with word timings and SRT subtitles.",
+                ).__dict__,
+                AUDIO_MIX_FEATURE: registry.describe(
+                    AUDIO_MIX_FEATURE,
+                    "Mix the voiceover (plus optional user BGM) onto the video with ffmpeg.",
+                ).__dict__,
+                PIPELINE_RUN_FEATURE: registry.describe(
+                    PIPELINE_RUN_FEATURE,
+                    "One-click pipeline run that pauses at review gates unless auto-approve is on.",
                 ).__dict__,
             },
             indent=2,
@@ -403,18 +618,77 @@ def generate_video_command(
     provider_name: str,
     purpose: str,
     image_url: str | None = None,
+    per_shot: bool = False,
+    shots: str | None = None,
 ) -> int:
+    registry = FeatureFlagRegistry(defaults={PER_SHOT_VIDEO_GENERATION_FEATURE: False})
+    per_shot = per_shot or registry.is_enabled(PER_SHOT_VIDEO_GENERATION_FEATURE)
+
+    try:
+        shot_indices = _parse_shot_indices(shots)
+    except WorkflowError as error:
+        print(json.dumps({"error": str(error), "project_id": project_id}, indent=2))
+        return 1
+    if shot_indices is not None:
+        # A shot subset only makes sense on the per-shot path.
+        per_shot = True
+
     with SessionLocal() as db:
         try:
             provider = get_video_provider(
                 provider_name, purpose=purpose, reference_image_url=image_url
             )
-            project = generate_video_for_project(db, project_id, actor=actor, provider=provider)
+            project = generate_video_for_project(
+                db,
+                project_id,
+                actor=actor,
+                provider=provider,
+                per_shot=per_shot,
+                shot_indices=shot_indices,
+            )
         except WorkflowError as error:
             print(json.dumps({"error": str(error), "project_id": project_id}, indent=2))
             return 1
 
         print(project_to_workflow_response(project).model_dump_json(indent=2))
+
+    return 0
+
+
+def _parse_shot_indices(raw: str | None) -> list[int] | None:
+    if raw is None:
+        return None
+    try:
+        indices = [int(part.strip()) for part in raw.split(",") if part.strip()]
+    except ValueError:
+        raise WorkflowError(f'Invalid --shots value: {raw!r} (expected e.g. "0,4").') from None
+    if not indices:
+        raise WorkflowError('Empty --shots value; pass indices like "0,4" or omit the flag.')
+    return indices
+
+
+def generate_audio_command(project_id: str, actor: str, provider_name: str, mix: bool) -> int:
+    registry = FeatureFlagRegistry(defaults={AUDIO_MIX_FEATURE: False})
+    mix = mix or registry.is_enabled(AUDIO_MIX_FEATURE)
+
+    with SessionLocal() as db:
+        try:
+            provider = get_voice_provider(provider_name)
+            project = generate_voiceover_for_project(
+                db, project_id, actor=actor, provider=provider
+            )
+            mixed_video_uri = None
+            if mix:
+                project = mix_audio_for_project(db, project_id, actor=actor)
+                transitions = sorted(project.transitions, key=lambda t: t.created_at)
+                mixed_video_uri = transitions[-1].metadata_.get("mixed_video_uri")
+        except WorkflowError as error:
+            print(json.dumps({"error": str(error), "project_id": project_id}, indent=2))
+            return 1
+
+        voiceover = select_latest_voiceover(project)
+        output = voiceover.content | {"mixed_video_uri": mixed_video_uri}
+        print(json.dumps(output, indent=2))
 
     return 0
 
@@ -429,6 +703,41 @@ def export_project_command(project_id: str, actor: str) -> int:
 
         latest_export = sorted(project.exports, key=lambda export: export.created_at)[-1]
         print(json.dumps(latest_export.content, indent=2))
+
+    return 0
+
+
+def run_pipeline_command(args) -> int:
+    # Explicit CLI options work regardless of env flags, like generate-video
+    # --per-shot and generate-audio --mix.
+    registry = FeatureFlagRegistry(
+        defaults={
+            PER_SHOT_VIDEO_GENERATION_FEATURE: False,
+            AUDIO_MIX_FEATURE: False,
+        }
+    )
+    per_shot = args.per_shot or registry.is_enabled(PER_SHOT_VIDEO_GENERATION_FEATURE)
+    mix = args.mix or registry.is_enabled(AUDIO_MIX_FEATURE)
+
+    with SessionLocal() as db:
+        try:
+            report = run_pipeline(
+                db,
+                args.project_id,
+                auto_approve=args.auto_approve,
+                script_provider=get_script_provider(args.script_provider),
+                video_provider=get_video_provider(args.video_provider),
+                per_shot=per_shot,
+                audio=args.audio,
+                audio_provider=get_voice_provider(args.audio_provider),
+                mix=mix,
+                actor=args.actor,
+            )
+        except WorkflowError as error:
+            print(json.dumps({"error": str(error), "project_id": args.project_id}, indent=2))
+            return 1
+
+        print(json.dumps(report, indent=2))
 
     return 0
 

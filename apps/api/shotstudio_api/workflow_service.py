@@ -21,10 +21,15 @@ GATE_TRANSITIONS = {
 }
 
 # Rejection rolls the project back to the status where the rejected artifact
-# can be regenerated.
+# can be regenerated. The expected status may be a tuple of allowed statuses:
+# an approved script can still be rejected to regenerate it (e.g. to pick up
+# writer-prompt improvements).
 GATE_REJECTIONS = {
     "concept": (ProjectStatus.CONCEPT_READY, ProjectStatus.DRAFT),
-    "script": (ProjectStatus.SCRIPT_READY, ProjectStatus.CONCEPT_APPROVED),
+    "script": (
+        (ProjectStatus.SCRIPT_READY, ProjectStatus.SCRIPT_APPROVED),
+        ProjectStatus.CONCEPT_APPROVED,
+    ),
     "final_video": (ProjectStatus.VIDEO_READY, ProjectStatus.SCRIPT_APPROVED),
 }
 
@@ -75,13 +80,16 @@ def reject_review_gate(
     normalized_gate = normalize_gate(gate)
     if normalized_gate not in GATE_REJECTIONS:
         raise WorkflowError(f"Gate cannot be rejected: {normalized_gate}")
-    expected_status, rollback_status = GATE_REJECTIONS[normalized_gate]
+    expected_statuses, rollback_status = GATE_REJECTIONS[normalized_gate]
+    if isinstance(expected_statuses, ProjectStatus):
+        expected_statuses = (expected_statuses,)
     project = load_project_for_workflow(db, project_id)
 
-    if project.status != expected_status:
+    if project.status not in expected_statuses:
+        expected = " or ".join(status.value for status in expected_statuses)
         raise WorkflowError(
             f"Cannot reject {normalized_gate} gate when project is {project.status.value}; "
-            f"expected {expected_status.value}."
+            f"expected {expected}."
         )
 
     review_gate = find_gate(project, normalized_gate)

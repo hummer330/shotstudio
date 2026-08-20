@@ -1,0 +1,18 @@
+{
+  "id": "pipeline_run",
+  "description": "Verify one-click pipeline runs: a default run on a fresh project stops at the concept gate (status concept_ready, nothing generated); re-calling after a manual concept approval resumes and stops at the script gate with the script job recorded; auto_approve runs a fresh project to approved_for_publish with an export row, exactly one mock-provider GenerationJob trail (template script + template shot plan + mock video, one cost record), the full stage sequence in the report; re-running after completion is a no-op (no new jobs/exports); the report matches the {project_id, final_status, steps: [{stage, action, result}], stopped_at_gate} shape.",
+  "input": {
+    "purpose": "Demonstrate the one-click pipeline run pausing at review gates.",
+    "audience": "Founders who want a full video draft from one command.",
+    "offer": "ShotStudio pipeline run",
+    "platforms": ["TikTok", "RedNote"],
+    "tone": "bold, trustworthy, fast"
+  },
+  "expectations": {
+    "first_stop_gate": "concept",
+    "first_stop_status": "concept_ready",
+    "second_stop_gate": "script",
+    "final_status": "approved_for_publish",
+    "job_count": 3
+  }
+}

@@ -43,6 +43,17 @@ class WorkflowActionRequest(BaseModel):
     reference_image_url: str | None = None
 
 
+class RunPipelineRequest(BaseModel):
+    actor: str = "system"
+    auto_approve: bool = False
+    script_provider: str = "template"
+    video_provider: str = "mock"
+    per_shot: bool = False
+    audio: bool = False
+    audio_provider: str = "mock"
+    mix: bool = False
+
+
 class ReviewGateState(BaseModel):
     name: str
     status: str

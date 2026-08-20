@@ -468,6 +468,33 @@ input:focus {
   margin: 0;
 }
 
+.project-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: oklch(55% 0.02 82);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.project-id:hover {
+  background: oklch(94% 0.01 82);
+}
+
+.project-id code {
+  font-family: ui-monospace, monospace;
+}
+
+.project-id svg {
+  width: 12px;
+  height: 12px;
+}
+
 .status-chip {
   padding: 6px 14px;
   border-radius: 999px;
@@ -524,6 +551,29 @@ input:focus {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.pipeline-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.pipeline-run__auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.pipeline-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: oklch(95% 0.04 172);
+  color: oklch(38% 0.09 172);
+  font-size: 0.85rem;
 }
 
 .action-button {
@@ -618,6 +668,12 @@ input:focus {
   background: oklch(93% 0.015 82);
   font-size: 0.8rem;
   overflow-x: auto;
+}
+
+.artifact-video {
+  width: 100%;
+  border-radius: 8px;
+  background: #000;
 }
 
 .scene-list {

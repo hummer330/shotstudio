@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 
 export type HealthResponse = {
   status: string;
@@ -187,4 +187,24 @@ export function generateVideo(
 
 export function exportProject(projectId: string): Promise<unknown> {
   return postJson(`/projects/${projectId}/export`, { actor: "web" });
+}
+
+export type PipelineStep = {
+  stage: string;
+  action: string;
+  result: string;
+};
+
+export type PipelineRunReport = {
+  project_id: string;
+  final_status: string;
+  steps: PipelineStep[];
+  stopped_at_gate: string | null;
+};
+
+export function runPipeline(projectId: string, autoApprove = false): Promise<PipelineRunReport> {
+  return postJson(`/projects/${projectId}/run-pipeline`, {
+    actor: "web",
+    auto_approve: autoApprove,
+  });
 }

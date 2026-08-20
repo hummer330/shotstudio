@@ -52,6 +52,9 @@ class TemplateScriptProvider:
                 "sequence": 1,
                 "beat": "hook",
                 "caption": hook,
+                # Spoken narration for the voiceover pass — distinct from the
+                # short on-screen caption.
+                "voiceover": f"Stop scrolling. {offer} changes everything.",
                 "visual_direction": f"Fast cut opener for {audience}, bold on-screen text.",
                 "duration_seconds": 3,
             },
@@ -59,6 +62,7 @@ class TemplateScriptProvider:
                 "sequence": 2,
                 "beat": "problem",
                 "caption": f"Made for {audience}.",
+                "voiceover": f"For {audience}, the old way wastes time and money.",
                 "visual_direction": "Relatable problem moment, handheld feel.",
                 "duration_seconds": 6,
             },
@@ -66,6 +70,7 @@ class TemplateScriptProvider:
                 "sequence": 3,
                 "beat": "payoff",
                 "caption": f"{purpose}.",
+                "voiceover": f"With {offer}, you get exactly this: {purpose}.",
                 "visual_direction": f"Show the offer in action. Keep the tone {brief.tone}.",
                 "duration_seconds": 8,
             },
@@ -73,6 +78,7 @@ class TemplateScriptProvider:
                 "sequence": 4,
                 "beat": "cta",
                 "caption": cta,
+                "voiceover": f"Try {offer} today and see the difference yourself.",
                 "visual_direction": "End card with CTA text and logo.",
                 "duration_seconds": 3,
             },
@@ -177,6 +183,43 @@ class ShotPlanProvider(Protocol):
     def generate_shot_plan(self, brief: Brief, script: Script) -> dict[str, Any]: ...
 
 
+# Deterministic per-beat cinematography defaults for structured shot prompts.
+# Keyed by script beat; unknown beats fall back to the "default" entry.
+SHOT_CAMERA_MOVES = {
+    "hook": "fast push-in",
+    "problem": "handheld tracking shot",
+    "payoff": "slow orbit",
+    "cta": "locked-off hero shot",
+    "default": "steady medium shot",
+}
+
+SHOT_LENSES = {
+    "hook": "35mm",
+    "problem": "35mm",
+    "payoff": "macro",
+    "cta": "50mm",
+    "default": "35mm",
+}
+
+SHOT_MOTION_SPEEDS = {
+    "hook": "fast",
+    "problem": "moderate",
+    "payoff": "slow, deliberate",
+    "cta": "static",
+    "default": "moderate",
+}
+
+
+def lighting_for_tone(tone: str) -> str:
+    """Map the brief's tone to a deterministic lighting direction."""
+    normalized = tone.lower()
+    if any(word in normalized for word in ("energetic", "bold", "fast", "playful")):
+        return "bright high-key studio lighting"
+    if any(word in normalized for word in ("calm", "premium", "luxury", "elegant", "warm")):
+        return "soft golden-hour lighting"
+    return "clean softbox lighting"
+
+
 class TemplateShotPlanProvider:
     """Deterministic shot plan provider derived from the approved script."""
 
@@ -185,20 +228,39 @@ class TemplateShotPlanProvider:
 
     def generate_shot_plan(self, brief: Brief, script: Script) -> dict[str, Any]:
         scenes = script.content.get("scenes", [])
-        shots = [
-            {
-                "sequence": scene["sequence"],
-                "beat": scene["beat"],
-                "prompt": (
-                    f"{scene['visual_direction']} On-screen caption: \"{scene['caption']}\". "
-                    f"Vertical 9:16, tone: {brief.tone}."
-                ),
-                "caption": scene["caption"],
-                "duration_seconds": scene["duration_seconds"],
-                "aspect_ratio": "9:16",
-            }
-            for scene in scenes
-        ]
+        lighting = lighting_for_tone(brief.tone)
+        shots = []
+        for scene in scenes:
+            beat = scene["beat"]
+            camera_move = SHOT_CAMERA_MOVES.get(beat, SHOT_CAMERA_MOVES["default"])
+            lens = SHOT_LENSES.get(beat, SHOT_LENSES["default"])
+            motion_speed = SHOT_MOTION_SPEEDS.get(beat, SHOT_MOTION_SPEEDS["default"])
+            visual = scene["visual_direction"]
+            shots.append(
+                {
+                    "sequence": scene["sequence"],
+                    "beat": beat,
+                    # Kept for backward compatibility; recomposed from the
+                    # structured fields below plus the caption/tone boilerplate.
+                    "prompt": (
+                        f"{visual} Camera: {camera_move}, {lens} lens. "
+                        f"Lighting: {lighting}. Motion: {motion_speed}. "
+                        f"On-screen caption: \"{scene['caption']}\". "
+                        f"Vertical 9:16, tone: {brief.tone}."
+                    ),
+                    "caption": scene["caption"],
+                    "visual": visual,
+                    "camera_move": camera_move,
+                    "lens": lens,
+                    "lighting": lighting,
+                    "motion_speed": motion_speed,
+                    # The advertised product, stamped on every shot so prompt
+                    # builders can name it on product beats.
+                    "product": brief.offer,
+                    "duration_seconds": scene["duration_seconds"],
+                    "aspect_ratio": "9:16",
+                }
+            )
 
         return {
             "version": 1,

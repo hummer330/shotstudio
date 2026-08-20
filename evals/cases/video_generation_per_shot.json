@@ -1,0 +1,15 @@
+{
+  "id": "video_generation_per_shot",
+  "description": "Verify per-shot video generation records one GenerationJob per shot with structured product-named prompts, per-clip cost records, per-beat reference image routing, and still reaches approved_for_publish.",
+  "input": {
+    "purpose": "Demonstrate per-shot video generation from an approved shot plan.",
+    "audience": "Founders who want product videos without a production team.",
+    "offer": "ShotStudio per-shot video generation",
+    "platforms": ["TikTok", "RedNote", "Facebook"],
+    "tone": "bold, trustworthy, fast"
+  },
+  "expectations": {
+    "status": "video_ready",
+    "reference_image_url": "https://example.com/product-photo.png"
+  }
+}
