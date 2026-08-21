@@ -7,6 +7,13 @@ Use this architecture unless the product direction changes:
 - Frontend: Vite + React in `apps/web`
 - Backend: FastAPI in `apps/api`
 - Database: Postgres through Docker Compose for local development
+- All-in-one deployment: `docker compose up --build` runs Postgres + api +
+  web (nginx serving the built SPA on :3000, proxying `/api` and `/media` to
+  the api on :8000; the web app calls the API through the same-origin
+  relative base `/api` — `apps/web/src/api.ts` — which the Vite dev server
+  proxies too, so no host is baked into the bundle). Migrations run on api
+  container start. Mock providers are the default, so a keyless first run
+  works; provider keys reach the api container via the root `.env`.
 - Future worker: `apps/worker`
 
 Keep provider integrations behind interfaces. Do not couple workflows directly to a single video model or publishing platform.

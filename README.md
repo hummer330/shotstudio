@@ -14,7 +14,27 @@ The initial stack is:
 - `apps/api`: FastAPI backend
 - `Postgres`: local database through Docker Compose
 
-## Getting Started
+## Run with Docker
+
+The whole stack — Postgres, API, and web UI — runs with one command, no
+local Python/Node tooling required:
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:3000. The API is on http://localhost:8000
+(health: http://localhost:8000/health, docs: http://localhost:8000/docs).
+
+No API keys are needed: all providers default to deterministic mocks. To use
+real (paid) providers, `cp .env.example .env`, fill in the keys you want, and
+restart — compose passes `.env` to the api container.
+
+Data persists in named volumes (`postgres_data`, `media_data`); generated
+media is served through the web UI at `/media`. To run only Postgres for
+local development, use `docker compose up -d postgres` as before.
+
+## Getting Started (local development)
 
 Copy the environment files:
 

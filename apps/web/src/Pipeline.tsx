@@ -492,7 +492,11 @@ function buildActions(detail: ProjectDetail, refImageDataUri: string | null): Pi
 export const SKIPPED = Symbol("action-skipped");
 
 function playableVideoSrc(uri: string): string | null {
-  if (uri.startsWith("/media")) return `${API_BASE_URL}${uri}`;
+  if (uri.startsWith("/media")) {
+    // /media is proxied same-origin alongside /api; only prefix when the API
+    // base is an absolute cross-origin URL.
+    return API_BASE_URL.startsWith("http") ? `${API_BASE_URL}${uri}` : uri;
+  }
   if (uri.startsWith("http://") || uri.startsWith("https://")) return uri;
   return null;
 }

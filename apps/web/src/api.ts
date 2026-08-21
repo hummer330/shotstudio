@@ -1,4 +1,7 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+// Default is a same-origin relative base: the Vite dev server (and nginx in
+// the Docker image) proxy /api to the API service, so no host is baked in.
+// Set VITE_API_BASE_URL to an absolute URL only for cross-origin setups.
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api";
 
 export type HealthResponse = {
   status: string;
