@@ -1,11 +1,14 @@
 # ShotStudio
 
-ShotStudio is a browser-based, local-first AI video production studio.
-
-The product goal is to turn a purpose or rough shot idea into a complete short-form video workflow:
+ShotStudio is a browser-based, local-first AI video production studio. Give
+it a brief — purpose, audience, offer, platform, tone — and it walks a
+project through concept, script, shot plan, per-shot generated video,
+voiceover and subtitles, and export. Human review gates sit between stages,
+every provider call lands in a cost ledger, and a deterministic eval harness
+lets agents drive and verify the whole pipeline from the CLI.
 
 ```txt
-purpose / idea -> concept -> story -> script -> shot plan -> generated video -> review -> export / publish
+brief -> concept -> script -> shot plan -> per-shot video -> voiceover -> export
 ```
 
 The initial stack is:
@@ -33,6 +36,26 @@ restart — compose passes `.env` to the api container.
 Data persists in named volumes (`postgres_data`, `media_data`); generated
 media is served through the web UI at `/media`. To run only Postgres for
 local development, use `docker compose up -d postgres` as before.
+
+## Features
+
+- Brief-to-export workflow with human review gates between stages; gate
+  rejection rolls a project back for regeneration.
+- Structured shot plans (visual, camera move, lens, lighting, motion) and
+  per-shot video generation stitched with ffmpeg.
+- Voiceover (TTS) and SRT subtitles per scene, plus an ffmpeg audio mix pass.
+- Stock footage tier (Pexels/Pixabay) as a zero-cost real-footage option.
+- Provider cost ledger: every generation records an estimated cost.
+- One-click pipeline runs that advance a project through every stage.
+- Agent-first CLI: every workflow step is scriptable, and 13 deterministic
+  evals verify workflow guarantees without the UI.
+
+## Providers
+
+All providers default to deterministic mocks, so a keyless first run works.
+Free tiers are opt-in: edge-tts for voiceover and Pexels/Pixabay for stock
+footage. Paid video providers (Kling, Seedance, Veo, fal.ai) are opt-in via
+API keys and never the default. See `AGENTS.md` for the provider interfaces.
 
 ## Getting Started (local development)
 
@@ -210,3 +233,7 @@ python -m shotstudio_api.cli flags
 ```
 
 Reusable framework primitives live in `packages/agent-framework`. ShotStudio-specific workflow logic lives in `apps/api/shotstudio_api`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

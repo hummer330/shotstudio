@@ -34,6 +34,8 @@ jobs:
           cache-dependency-path: apps/api/requirements.txt
       - name: Install dependencies
         run: pip install -r requirements.txt
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Apply migrations
         run: alembic upgrade head
       - name: Run deterministic evals
@@ -42,11 +44,17 @@ jobs:
           for pair in \
             "eval-project-draft product_launch" \
             "eval-review-gates review_gate_transition" \
+            "eval-gate-rejection gate_rejection" \
+            "eval-script-regeneration script_regeneration" \
             "eval-script-generation script_generation" \
             "eval-shot-plan shot_plan_generation" \
             "eval-video-generation video_generation" \
-            "eval-export project_export" \
-            "eval-gate-rejection gate_rejection"; do
+            "eval-video-generation-per-shot video_generation_per_shot" \
+            "eval-video-shot-regeneration video_shot_regeneration" \
+            "eval-audio-generation audio_generation" \
+            "eval-stock-footage stock_footage" \
+            "eval-pipeline-run pipeline_run" \
+            "eval-export project_export"; do
             set -- $pair
             echo "::group::$1"
             python -m shotstudio_api.cli "$1" "../../evals/cases/$2.json"
