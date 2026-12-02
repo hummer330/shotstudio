@@ -18,7 +18,10 @@ default provider — costs real money.
 """
 
 import base64
+import ipaddress
+import socket
 import time
+import urllib.parse
 import uuid
 from decimal import Decimal
 from pathlib import Path
@@ -35,6 +38,10 @@ BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 POLL_INTERVAL_SECONDS = 10
 POLL_TIMEOUT_SECONDS = 900
 
+# Reference images fetched from a caller-supplied URL: size cap and redirect
+# limit, so an API caller can't make the server pull huge or internal files.
+MAX_REFERENCE_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_REFERENCE_REDIRECTS = 3
 # Veo only generates 4s, 6s, or 8s clips (durationSeconds, a number).
 CLIP_DURATIONS = (4, 6, 8)
 
@@ -230,15 +237,68 @@ def _load_image(reference: str, headers: dict[str, str]) -> dict[str, str]:
         return {"bytesBase64Encoded": encoded, "mimeType": mime}
 
     if reference.startswith("http://") or reference.startswith("https://"):
-        response = httpx.get(reference, timeout=60, follow_redirects=True)
-        if response.status_code >= 400:
-            raise WorkflowError(
-                f"Reference image download failed ({response.status_code}): {reference[:120]}"
-            )
-        mime = response.headers.get("content-type", "image/jpeg").split(";")[0]
-        return {
-            "bytesBase64Encoded": base64.b64encode(response.content).decode("ascii"),
-            "mimeType": mime,
-        }
-
+        return _fetch_public_image(reference)
     raise WorkflowError(f"Unsupported reference image (need data URI or http(s)): {reference[:80]}")
+
+
+def _check_public_url(url: str) -> None:
+    """Reject URLs whose host resolves to a loopback, private, link-local or
+    otherwise non-public address (SSRF guard for caller-supplied URLs).
+
+    The check runs before each request, including every redirect hop. It
+    does not pin the resolved IP, so a DNS-rebinding host could still race
+    it; the API is meant to run on localhost only (see README, Security).
+    """
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise WorkflowError(f"Reference image URL must be http(s): {url[:120]}")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        addresses = socket.getaddrinfo(parsed.hostname, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as error:
+        raise WorkflowError(f"Reference image host does not resolve: {parsed.hostname}") from error
+    for address in addresses:
+        ip = ipaddress.ip_address(address[4][0].split("%")[0])
+        if ip.version == 6 and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        if not ip.is_global:
+            raise WorkflowError(
+                f"Reference image URL must point to a public host: {parsed.hostname}"
+            )
+
+
+def _fetch_public_image(url: str) -> dict[str, str]:
+    """Download an image from a public http(s) URL, following at most
+    MAX_REFERENCE_REDIRECTS redirects (each re-checked) and at most
+    MAX_REFERENCE_IMAGE_BYTES bytes."""
+    for _ in range(MAX_REFERENCE_REDIRECTS + 1):
+        _check_public_url(url)
+        with httpx.stream("GET", url, timeout=60, follow_redirects=False) as response:
+            if response.is_redirect:
+                location = response.headers.get("location")
+                if not location:
+                    raise WorkflowError(f"Reference image redirect has no location: {url[:120]}")
+                url = str(response.url.join(location))
+                continue
+            if response.status_code >= 400:
+                raise WorkflowError(
+                    f"Reference image download failed ({response.status_code}): {url[:120]}"
+                )
+            mime = response.headers.get("content-type", "image/jpeg").split(";")[0].strip()
+            if not mime.startswith("image/"):
+                raise WorkflowError(f"Reference image URL is not an image ({mime}): {url[:120]}")
+            chunks: list[bytes] = []
+            size = 0
+            for chunk in response.iter_bytes():
+                size += len(chunk)
+                if size > MAX_REFERENCE_IMAGE_BYTES:
+                    raise WorkflowError(
+                        f"Reference image is larger than {MAX_REFERENCE_IMAGE_BYTES} bytes: "
+                        f"{url[:120]}"
+                    )
+                chunks.append(chunk)
+            return {
+                "bytesBase64Encoded": base64.b64encode(b"".join(chunks)).decode("ascii"),
+                "mimeType": mime,
+            }
+    raise WorkflowError(f"Reference image URL redirected too many times: {url[:120]}")

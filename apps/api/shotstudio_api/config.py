@@ -25,13 +25,10 @@ class Settings(BaseSettings):
     )
     kling_api_key: str | None = Field(default=None, repr=False)
     ark_api_key: str | None = Field(default=None, repr=False)
-    runway_api_key: str | None = Field(default=None, repr=False)
     google_ai_api_key: str | None = Field(default=None, repr=False)
     minimax_api_key: str | None = Field(default=None, repr=False)
     pexels_api_key: str | None = Field(default=None, repr=False)
     pixabay_api_key: str | None = Field(default=None, repr=False)
-    tiktok_client_key: str | None = Field(default=None, repr=False)
-    tiktok_client_secret: str | None = Field(default=None, repr=False)
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

@@ -37,6 +37,19 @@ Data persists in named volumes (`postgres_data`, `media_data`); generated
 media is served through the web UI at `/media`. To run only Postgres for
 local development, use `docker compose up -d postgres` as before.
 
+## Security: local use only
+
+ShotStudio has **no authentication**. Anyone who can reach the API can
+create projects, read them, and trigger generations with whatever provider
+keys you configured, which spends your money. For that reason
+`docker compose` publishes every port (web, API, Postgres) on `127.0.0.1`
+only, and Postgres uses a default password (`shotstudio`).
+
+Do not expose the stack to a network as is. If you need remote access, put
+it behind your own authenticating reverse proxy, change `POSTGRES_PASSWORD`,
+and only then set `BIND_ADDRESS` in `.env`. To report a vulnerability, open a
+private security advisory on GitHub rather than a public issue.
+
 ## Features
 
 - Brief-to-export workflow with human review gates between stages; gate
@@ -54,8 +67,21 @@ local development, use `docker compose up -d postgres` as before.
 
 All providers default to deterministic mocks, so a keyless first run works.
 Free tiers are opt-in: edge-tts for voiceover and Pexels/Pixabay for stock
-footage. Paid video providers (Kling, Seedance, Veo, fal.ai) are opt-in via
-API keys and never the default. See `AGENTS.md` for the provider interfaces.
+footage. Paid video providers (Kling, Seedance, Veo, MiniMax, fal.ai) are
+opt-in via API keys and never the default. See `AGENTS.md` for the provider
+interfaces.
+
+**Costs.** Every real provider charges per generated clip, billed to your
+own account. Each generation records an *estimated* cost in the cost ledger,
+based on public price pages at the time of writing; check your provider's
+dashboard for actual charges. The MiniMax price is a placeholder until
+MiniMax publishes H3 pricing.
+
+**Third-party terms.** edge-tts talks to Microsoft Edge's online read-aloud
+service, which has no official public API; it may break or be restricted at
+any time. Pexels and Pixabay footage is free to use in your videos, but their
+licenses forbid redistributing the raw clips on their own. You are
+responsible for complying with each provider's terms.
 
 ## Getting Started (local development)
 
@@ -132,6 +158,12 @@ Automated publishing should come after the review flow and cost ledger are stabl
 ## Agent-Friendly Development
 
 ShotStudio keeps the backend runnable without the UI. Other agents should use the CLI and JSON fixtures to create, inspect, and evaluate workflow state.
+
+The CLI and evals run from a source checkout (local development setup above,
+with Postgres running); they are not included in the API Docker image. The
+project's tests are these 13 deterministic evals, which CI runs on every push
+and pull request (see `.github/workflows/ci.yml`). There is no separate unit
+test suite yet; contributions are welcome.
 
 Run a deterministic eval:
 
