@@ -118,7 +118,8 @@ Open:
 
 ## MVP Scope
 
-The first version focuses on creating one complete short-form video with captions only:
+The original MVP framing (historical — the current feature set, see Features
+above, has moved well past captions-only):
 
 1. Capture purpose, audience, offer, platform, and tone.
 2. Generate one concept, story, script, and shot plan.

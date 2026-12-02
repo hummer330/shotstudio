@@ -139,6 +139,12 @@ def get_video_provider(
         from shotstudio_api.veo_video import VeoVideoProvider
 
         return VeoVideoProvider(purpose=purpose, reference_image_url=reference_image_url)
+    if normalized == "minimax":
+        from shotstudio_api.minimax_video import MiniMaxVideoProvider
+
+        return MiniMaxVideoProvider(
+            purpose=purpose, reference_image_url=reference_image_url
+        )
     if normalized == "stock":
         from shotstudio_api.stock_video import StockFootageProvider
 

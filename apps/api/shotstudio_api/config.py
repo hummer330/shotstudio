@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     ark_api_key: str | None = Field(default=None, repr=False)
     runway_api_key: str | None = Field(default=None, repr=False)
     google_ai_api_key: str | None = Field(default=None, repr=False)
+    minimax_api_key: str | None = Field(default=None, repr=False)
     pexels_api_key: str | None = Field(default=None, repr=False)
     pixabay_api_key: str | None = Field(default=None, repr=False)
     tiktok_client_key: str | None = Field(default=None, repr=False)

@@ -203,11 +203,12 @@ def build_parser() -> argparse.ArgumentParser:
     video_parser.add_argument(
         "--provider",
         default="mock",
-        choices=["mock", "kling", "seedance", "fal", "veo", "stock"],
+        choices=["mock", "kling", "seedance", "fal", "veo", "minimax", "stock"],
         help=(
             "mock = free deterministic; kling = official kling.ai API (KLING_API_KEY); "
             "seedance = BytePlus ModelArk (ARK_API_KEY); fal = fal.ai fallback (FAL_KEY); "
             "veo = Google Veo via Gemini API (GOOGLE_AI_API_KEY); "
+            "minimax = MiniMax H3 open platform (MINIMAX_API_KEY); "
             "stock = free stock footage search (PEXELS_API_KEY or PIXABAY_API_KEY). "
             "All generative providers cost real money; stock footage is free."
         ),
@@ -220,7 +221,8 @@ def build_parser() -> argparse.ArgumentParser:
             "Per-provider model tier. kling: turbo/3.0/omni. "
             "seedance: draft=1.0-pro-fast (cheapest) / quality=1.5-pro / "
             "final=2.0 with native audio. fal: Wan/Kling/Veo. "
-            "veo: draft/quality=3.1 Fast / final+hero=3.1 (native audio)."
+            "veo: draft/quality=3.1 Fast / final+hero=3.1 (native audio). "
+            "minimax: single model (MiniMax-H3) for all tiers, native audio."
         ),
     )
     video_parser.add_argument(
@@ -316,10 +318,10 @@ def build_parser() -> argparse.ArgumentParser:
     pipeline_parser.add_argument(
         "--video-provider",
         default="mock",
-        choices=["mock", "stock", "kling", "seedance", "fal", "veo"],
+        choices=["mock", "stock", "kling", "seedance", "fal", "veo", "minimax"],
         help=(
             "mock = free deterministic (default); stock = free stock footage "
-            "(PEXELS_API_KEY or PIXABAY_API_KEY); kling/seedance/fal/veo cost "
+            "(PEXELS_API_KEY or PIXABAY_API_KEY); kling/seedance/fal/veo/minimax cost "
             "real money per generation."
         ),
     )
