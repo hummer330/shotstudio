@@ -417,7 +417,7 @@ function buildActions(detail: ProjectDetail, refImageDataUri: string | null): Pi
               perform: () => generateVideo(id, "mock"),
             },
             {
-              label: "Draft video (Seedance 1.0 Fast, cheapest — free credits)",
+              label: "Draft video (Seedance 1.0 Fast, cheapest — costs money)",
               icon: <Clapperboard aria-hidden="true" />,
               kind: "agent",
               perform: () =>

@@ -24,3 +24,5 @@ apps/web/vite.config.js
 .cursor/
 .serena/
 .gstack/
+# Agent scratch space (screenshots tooling, logs)
+.agents/tmp/

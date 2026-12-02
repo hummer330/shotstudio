@@ -78,8 +78,8 @@ export function App() {
       { label: "Brief", detail: "Purpose, audience, offer, platform", icon: Clapperboard },
       { label: "Concept", detail: "AI recommends one focused direction", icon: WandSparkles },
       { label: "Script", detail: "Hook, story beats, CTA, captions", icon: Film },
-      { label: "Review", detail: "Human approval before export or publish", icon: ShieldCheck },
-      { label: "Publish", detail: "TikTok, RedNote, Facebook first", icon: Rocket },
+      { label: "Review", detail: "Human approval at every stage gate", icon: ShieldCheck },
+      { label: "Export", detail: "Video, captions, hashtags; publishing is planned", icon: Rocket },
     ],
     [],
   );
@@ -214,7 +214,7 @@ export function App() {
                 <BadgeCheck aria-hidden="true" />
                 <span>Publishing</span>
               </div>
-              <strong>review gated</strong>
+              <strong>planned</strong>
             </div>
 
             <div className="project-list">
