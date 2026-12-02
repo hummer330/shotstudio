@@ -20,7 +20,8 @@ services:
 
   api:
     build:
-      context: apps/api
+      context: .
+      dockerfile: apps/api/Dockerfile
     container_name: shotstudio-api
     restart: unless-stopped
     # Optional .env passes provider keys (KLING_API_KEY, ARK_API_KEY, ...) to

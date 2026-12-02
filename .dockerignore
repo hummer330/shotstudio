@@ -7,3 +7,10 @@ apps/api/media
 **/.env
 **/.pytest_cache
 **/.ruff_cache
+**/*.pyc
+.agents
+.codegraph
+.cursor
+.gstack
+.serena
+docs
